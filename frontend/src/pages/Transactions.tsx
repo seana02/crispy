@@ -1,8 +1,8 @@
 import { createSignal, For } from "solid-js";
 import { useNavigate } from "@solidjs/router";
-import { deleteTransactionById, txList } from "../stores/transactionStore";
-import { domain } from "../../wailsjs/go/models";
-import "../styles/lists.css";
+import { deleteTransactionById, txList } from "src/stores/transactionStore";
+import { domain } from "wailsjs/go/models";
+import "src/styles/lists.css";
 import { PencilLine, Trash2 } from "lucide-solid";
 import ConfirmationPopup from "src/components/ConfirmationPopup";
 
