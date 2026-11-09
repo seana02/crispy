@@ -9,11 +9,11 @@ import './Accounts.css';
 
 export default function Accounts() {
     const navigate = useNavigate();
-    const [search, setSearch] = createSignal('');
-    const [debouncedSearch, setDebouncedSearch] = createSignal('');
+    const [nameFilter, setNameFilter] = createSignal('');
+    const [debouncedNameFilter, setDebouncedNameFilter] = createSignal('');
     const [typeFilter, setTypeFilter] = createSignal('');
     const [page, setPage] = createSignal(1);
-    const [perPage] = createSignal(10);
+    const [perPage, setPerPage] = createSignal(10);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = createSignal(false);
     const [isDeleting, setIsDeleting] = createSignal(false);
     const [deleteError, setDeleteError] = createSignal<string | null>(null);
@@ -23,7 +23,7 @@ export default function Accounts() {
         () => ({
             page: page(),
             per_page: perPage(),
-            search: debouncedSearch() || undefined,
+            account_name: debouncedNameFilter() || undefined,
             type: typeFilter() || undefined,
         }),
         params => getAccounts(params)
@@ -57,9 +57,9 @@ export default function Accounts() {
     };
 
     createEffect(() => {
-        const q = search();
+        const q = nameFilter();
         const t = setTimeout(() => {
-            if (q !== debouncedSearch()) batch(() => { setDebouncedSearch(q); setPage(1); });
+            if (q !== debouncedNameFilter()) batch(() => { setDebouncedNameFilter(q); setPage(1); });
         }, 250);
         onCleanup(() => clearTimeout(t));
     });
@@ -96,11 +96,11 @@ export default function Accounts() {
 
             <StyledList
                 items={accounts()}
-                searchValue={search()}
-                onSearchChange={(q) => setSearch(q)}
+                searchValue={nameFilter()}
+                onSearchChange={(q) => setNameFilter(q)}
                 searchPlaceholder="Search accounts..."
                 filterControls={filterControls}
-                pagination={{ page: page(), perPage: perPage(), total: meta().total, totalPages: meta().totalPages, onPageChange: setPage }}
+                pagination={{ page: page(), perPage: perPage(), total: meta().total, totalPages: meta().totalPages, onPageChange: setPage, onPerPageChange: setPerPage }}
                 actions={actions}
                 loading={accountsResource.loading && !accountsResource()}
                 renderRow={(account) => {

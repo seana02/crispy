@@ -139,6 +139,8 @@ input[type="checkbox"]:checked::after {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  flex: 1;
+  min-height: 0;
 }
 
 .page-header {

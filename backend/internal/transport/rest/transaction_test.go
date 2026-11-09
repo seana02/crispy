@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/crispy-2/backend/internal/service"
-	"github.com/crispy-2/backend/internal/testutil"
+	"github.com/crispy/backend/internal/service"
+	"github.com/crispy/backend/internal/testutil"
 )
 
 func setupTransactionRestTest(t *testing.T) (*service.AccountService, *service.TransactionService, *httptest.Server) {

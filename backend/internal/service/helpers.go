@@ -3,7 +3,7 @@ package service
 import (
     "context"
 
-    "github.com/crispy-2/backend/internal/model"
+    "github.com/crispy/backend/internal/model"
 )
 
 // ctx returns a background context. In a real request context, this would

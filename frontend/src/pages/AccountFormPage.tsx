@@ -24,7 +24,7 @@ export default function AccountFormPage() {
 
     const [name, setName] = createSignal('');
     const [accountType, setAccountType] = createSignal('');
-    const [isRoot, setIsRoot] = createSignal(true);
+    const [isRoot, setIsRoot] = createSignal(false);
     const [error, setError] = createSignal('');
     const [saving, setSaving] = createSignal(false);
 

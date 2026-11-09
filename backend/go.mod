@@ -1,4 +1,4 @@
-module github.com/crispy-2/backend
+module github.com/crispy/backend
 
 go 1.26.10
 

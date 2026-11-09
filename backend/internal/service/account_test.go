@@ -3,8 +3,8 @@ package service
 import (
 	"testing"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/testutil"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/testutil"
 )
 
 func TestCreateAccount_RootAccount(t *testing.T) {
@@ -309,26 +309,6 @@ func TestDeleteAccount_RejectsIfHasPostings(t *testing.T) {
 	err = svc.DeleteAccount(acctA.ID)
 	if err == nil {
 		t.Fatal("expected error when deleting account with postings")
-	}
-}
-
-func TestSearchAccounts(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
-
-	svc.CreateAccount("Assets", nil, "asset")
-	root, _ := svc.CreateAccount("Expenses", nil, "expense")
-	svc.CreateAccount("Shopping", &root.ID, "")
-
-	results, err := svc.SearchAccounts("shop")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(results) != 1 {
-		t.Errorf("expected 1 result, got %d", len(results))
-	}
-	if len(results) > 0 && results[0].FullName != "Expenses:Shopping" {
-		t.Errorf("expected 'Expenses:Shopping', got %q", results[0].FullName)
 	}
 }
 

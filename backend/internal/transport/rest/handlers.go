@@ -3,8 +3,9 @@ package rest
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
-	"github.com/crispy-2/backend/internal/model"
+	"github.com/crispy/backend/internal/model"
 )
 
 // paginatedResponse is the wire format for all paginated list responses.
@@ -87,6 +88,31 @@ func writeError(w http.ResponseWriter, err error) {
 	NewResponseWriter(w).writeError(err)
 }
 
+func parseInt64ListQueryParam(r *http.Request, param string) ([]int64, error) {
+	raw := r.PathValue(param)
+	if raw == "" {
+		return nil, model.NewValidationError("missing query parameter: " + param)
+	}
+
+	seen := map[int64]bool{}
+	var ids []int64
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		id, err := deserializeInt64(part)
+		if err != nil {
+			return nil, model.NewValidationError("invalid " + param + ": " + err.Error())
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func parseInt64PathParam(r *http.Request, param string) (int64, error) {
 	var id int64
 	val := r.PathValue(param)
@@ -140,4 +166,3 @@ func deserializeSlice[T any](r *http.Request, param string) ([]T, error) {
 	}
 	return val, nil
 }
-

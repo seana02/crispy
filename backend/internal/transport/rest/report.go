@@ -2,10 +2,11 @@ package rest
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/service"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/service"
 )
 
 func getBalanceSheetHandler(svc *service.ReportService) http.HandlerFunc {
@@ -27,6 +28,8 @@ func getBalanceSheetHandler(svc *service.ReportService) http.HandlerFunc {
 			writeError(w, err)
 			return
 		}
+
+		fmt.Printf("%+v", report)
 
 		writeOK(w, report)
 	}
@@ -57,21 +60,21 @@ func getIncomeStatementHandler(svc *service.ReportService) http.HandlerFunc {
 }
 
 func getNetWorthHandler(svc *service.ReportService) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        asOfDate := r.URL.Query().Get("as_of_date")
-        if asOfDate == "" {
-            writeError(w, model.NewValidationError("as_of_date is required"))
-            return
-        }
+	return func(w http.ResponseWriter, r *http.Request) {
+		asOfDate := r.URL.Query().Get("as_of_date")
+		if asOfDate == "" {
+			writeError(w, model.NewValidationError("as_of_date is required"))
+			return
+		}
 
-        netWorth, err := svc.GetNetWorth(asOfDate)
-        if err != nil {
-            writeError(w, err)
-            return
-        }
+		netWorth, err := svc.GetNetWorth(asOfDate)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
 
-        writeOK(w, netWorth)
-    }
+		writeOK(w, netWorth)
+	}
 }
 
 func getCashFlowHandler(svc *service.ReportService) http.HandlerFunc {

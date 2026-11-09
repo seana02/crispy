@@ -4,16 +4,16 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/service"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/service"
 )
 
 type createTransactionRequest struct {
-	Date        string                `json:"date"`
-	Description string                `json:"description"`
-	Status      string                `json:"status"`
+	Date        string                 `json:"date"`
+	Description string                 `json:"description"`
+	Status      string                 `json:"status"`
 	Postings    []service.PostingInput `json:"postings"`
-	Tags        []service.TagInput    `json:"tags"`
+	Tags        []service.TagInput     `json:"tags"`
 }
 
 func createTransactionHandler(svc *service.TransactionService) http.HandlerFunc {
@@ -35,11 +35,11 @@ func createTransactionHandler(svc *service.TransactionService) http.HandlerFunc 
 }
 
 type updateTransactionRequest struct {
-	Date        string                `json:"date"`
-	Description string                `json:"description"`
-	Status      string                `json:"status"`
+	Date        string                 `json:"date"`
+	Description string                 `json:"description"`
+	Status      string                 `json:"status"`
 	Postings    []service.PostingInput `json:"postings"`
-	Tags        []service.TagInput    `json:"tags"`
+	Tags        []service.TagInput     `json:"tags"`
 }
 
 func updateTransactionHandler(svc *service.TransactionService) http.HandlerFunc {
@@ -96,13 +96,14 @@ func (h listTransactionsHandlerWrapper) handle(w http.ResponseWriter, r *http.Re
 	filters := service.TransactionFilters{}
 	query := r.URL.Query()
 
-	filters.Description = query.Get("description")
 	filters.DateFrom = query.Get("date_from")
 	filters.DateTo = query.Get("date_to")
 	filters.Status = query.Get("status")
+	filters.Description = query.Get("description")
+	filters.Currency = query.Get("currency")
+	filters.AccountPrefix = query.Get("account_prefix")
 	filters.TagKey = query.Get("tag_key")
 	filters.TagValue = query.Get("tag_value")
-	filters.Currency = query.Get("currency")
 
 	if accountIDStr := query.Get("account_id"); accountIDStr != "" {
 		accountID, err := deserializeInt64(accountIDStr)

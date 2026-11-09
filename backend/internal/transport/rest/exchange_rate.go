@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/service"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/service"
 )
 
 type createExchangeRateRequest struct {

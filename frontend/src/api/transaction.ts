@@ -5,10 +5,12 @@ export async function getTransactions(filters?: TransactionFilters): Promise<Pag
   const params = new URLSearchParams();
   if (filters?.date_from) params.append('date_from', filters.date_from);
   if (filters?.date_to) params.append('date_to', filters.date_to);
-  if (filters?.account_id) params.append('account_id', filters.account_id);
+  if (filters?.status) params.append('status', filters.status);
+  if (filters?.description) params.append('description', filters.description);
+  if (filters?.account_prefix) params.append('account_prefix', filters.account_prefix);
   if (filters?.tag_key) params.append('tag_key', filters.tag_key);
   if (filters?.tag_value) params.append('tag_value', filters.tag_value);
-  if (filters?.search) params.append('search', filters.search);
+  if (filters?.account_id) params.append('account_id', filters.account_id);
   if (filters?.page) params.append('page', filters.page.toString());
   if (filters?.per_page) params.append('per_page', filters.per_page.toString());
 

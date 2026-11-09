@@ -1,0 +1,108 @@
+.fallback {
+  color: var(--color-text-secondary);
+}
+
+.attributes {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.card-label {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.card-progress {
+  flex: 1;
+}
+
+.card-value {
+  font-size: 24px;
+}
+
+.card-row {
+  display: flex;
+  gap: 8px;
+}
+
+.current-amount {
+  &.saving {
+    color: var(--color-neon-blue);
+  }
+
+  &.spending {
+    color: var(--color-neon-yellow);
+
+    &.over {
+      color: var(--color-neon-red);
+    }
+  }
+}
+
+.percent-spending {
+  &.percent-low {
+    color: var(--color-neon-blue);
+  }
+
+  &.percent-med {
+    color: var(--color-neon-yellow);
+
+    &.percent-high {
+      color: var(--color-neon-red);
+    }
+  }
+}
+
+.percent-saving {
+  &.percent-low {
+    color: var(--color-neon-blue);
+  }
+
+  &.percent-med,
+  &.percent-high {
+    color: var(--color-neon-green);
+  }
+}
+
+.budget-account-list-wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+.budget-account-list {
+  background-color: var(--color-bg-surface);
+  border-radius: var(--radius-md);
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+.budget-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid vara(--color-border);
+  gap: 12px;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.budget-account {
+  flex: 1;
+  color: var(--color-primary);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

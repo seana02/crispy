@@ -3,8 +3,8 @@ package service
 import (
     "testing"
 
-    "github.com/crispy-2/backend/internal/model"
-    "github.com/crispy-2/backend/internal/testutil"
+    "github.com/crispy/backend/internal/model"
+    "github.com/crispy/backend/internal/testutil"
     "github.com/shopspring/decimal"
 )
 

@@ -7,9 +7,9 @@ import (
     "os"
     "time"
 
-    "github.com/crispy-2/backend/internal/dal"
-    "github.com/crispy-2/backend/internal/service"
-    "github.com/crispy-2/backend/internal/transport/rest"
+    "github.com/crispy/backend/internal/dal"
+    "github.com/crispy/backend/internal/service"
+    "github.com/crispy/backend/internal/transport/rest"
     _ "github.com/mattn/go-sqlite3"
     "github.com/pressly/goose/v3"
 )

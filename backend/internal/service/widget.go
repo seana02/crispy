@@ -5,8 +5,8 @@ import (
     "log/slog"
     "time"
 
-    "github.com/crispy-2/backend/internal/dal/generated"
-    "github.com/crispy-2/backend/internal/model"
+    "github.com/crispy/backend/internal/dal/generated"
+    "github.com/crispy/backend/internal/model"
 )
 
 // WidgetService handles home page widget configuration.

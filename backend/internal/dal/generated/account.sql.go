@@ -8,52 +8,22 @@ package generated
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const countAccounts = `-- name: CountAccounts :one
 SELECT COUNT(*) FROM accounts
+WHERE (?1 IS NULL OR account_type = ?1)
+  AND (?2 IS NULL OR full_name LIKE ?2)
 `
 
-func (q *Queries) CountAccounts(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAccounts)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountAccountsParams struct {
+	AccountType interface{} `json:"account_type"`
+	NamePattern interface{} `json:"name_pattern"`
 }
 
-const countAccountsByName = `-- name: CountAccountsByName :one
-SELECT COUNT(*) FROM accounts WHERE full_name LIKE ?
-`
-
-func (q *Queries) CountAccountsByName(ctx context.Context, fullName string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAccountsByName, fullName)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countAccountsByType = `-- name: CountAccountsByType :one
-SELECT COUNT(*) FROM accounts WHERE account_type = ?
-`
-
-func (q *Queries) CountAccountsByType(ctx context.Context, accountType sql.NullString) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAccountsByType, accountType)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countAccountsByTypeAndName = `-- name: CountAccountsByTypeAndName :one
-SELECT COUNT(*) FROM accounts WHERE account_type = ? AND full_name LIKE ?
-`
-
-type CountAccountsByTypeAndNameParams struct {
-	AccountType sql.NullString `json:"account_type"`
-	FullName    string         `json:"full_name"`
-}
-
-func (q *Queries) CountAccountsByTypeAndName(ctx context.Context, arg CountAccountsByTypeAndNameParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAccountsByTypeAndName, arg.AccountType, arg.FullName)
+func (q *Queries) CountAccounts(ctx context.Context, arg CountAccountsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAccounts, arg.AccountType, arg.NamePattern)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -139,6 +109,51 @@ func (q *Queries) GetAccountByFullName(ctx context.Context, fullName string) (Ac
 	return i, err
 }
 
+const getAccountsByIds = `-- name: GetAccountsByIds :many
+SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE id in (/*SLICE:ids*/?)
+`
+
+func (q *Queries) GetAccountsByIds(ctx context.Context, ids []int64) ([]Account, error) {
+	query := getAccountsByIds
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Account{}
+	for rows.Next() {
+		var i Account
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.FullName,
+			&i.ParentID,
+			&i.AccountType,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getChildAccounts = `-- name: GetChildAccounts :many
 SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE parent_id = ?
 `
@@ -175,11 +190,13 @@ func (q *Queries) GetChildAccounts(ctx context.Context, parentID sql.NullInt64) 
 }
 
 const getDescendantAccounts = `-- name: GetDescendantAccounts :many
-SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE full_name LIKE ? ORDER BY full_name ASC
+SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts
+WHERE full_name >= ?1 || ':' AND full_name < ?1 || ';'
+ORDER BY full_name ASC
 `
 
-func (q *Queries) GetDescendantAccounts(ctx context.Context, fullName string) ([]Account, error) {
-	rows, err := q.db.QueryContext(ctx, getDescendantAccounts, fullName)
+func (q *Queries) GetDescendantAccounts(ctx context.Context, prefix sql.NullString) ([]Account, error) {
+	rows, err := q.db.QueryContext(ctx, getDescendantAccounts, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -254,193 +271,26 @@ func (q *Queries) HasPostingsForAccount(ctx context.Context, accountID int64) (b
 
 const listAccounts = `-- name: ListAccounts :many
 SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts
+WHERE (?1 IS NULL or account_type = ?1)
+  AND (?2 IS NULL OR full_name LIKE ?2)
 ORDER BY full_name ASC
-LIMIT ? OFFSET ?
+LIMIT ?4 OFFSET ?3
 `
 
 type ListAccountsParams struct {
-	Limit  int64 `json:"limit"`
-	Offset int64 `json:"offset"`
+	AccountType interface{} `json:"account_type"`
+	NamePattern interface{} `json:"name_pattern"`
+	Offset      int64       `json:"offset"`
+	Limit       int64       `json:"limit"`
 }
 
 func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]Account, error) {
-	rows, err := q.db.QueryContext(ctx, listAccounts, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Account{}
-	for rows.Next() {
-		var i Account
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.FullName,
-			&i.ParentID,
-			&i.AccountType,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAccountsByName = `-- name: ListAccountsByName :many
-SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts
-WHERE full_name LIKE ?
-ORDER BY full_name ASC
-LIMIT ? OFFSET ?
-`
-
-type ListAccountsByNameParams struct {
-	FullName string `json:"full_name"`
-	Limit    int64  `json:"limit"`
-	Offset   int64  `json:"offset"`
-}
-
-func (q *Queries) ListAccountsByName(ctx context.Context, arg ListAccountsByNameParams) ([]Account, error) {
-	rows, err := q.db.QueryContext(ctx, listAccountsByName, arg.FullName, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Account{}
-	for rows.Next() {
-		var i Account
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.FullName,
-			&i.ParentID,
-			&i.AccountType,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAccountsByType = `-- name: ListAccountsByType :many
-SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts
-WHERE account_type = ?
-ORDER BY full_name ASC
-LIMIT ? OFFSET ?
-`
-
-type ListAccountsByTypeParams struct {
-	AccountType sql.NullString `json:"account_type"`
-	Limit       int64          `json:"limit"`
-	Offset      int64          `json:"offset"`
-}
-
-func (q *Queries) ListAccountsByType(ctx context.Context, arg ListAccountsByTypeParams) ([]Account, error) {
-	rows, err := q.db.QueryContext(ctx, listAccountsByType, arg.AccountType, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Account{}
-	for rows.Next() {
-		var i Account
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.FullName,
-			&i.ParentID,
-			&i.AccountType,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAccountsByTypeAndName = `-- name: ListAccountsByTypeAndName :many
-SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts
-WHERE account_type = ? AND full_name LIKE ?
-ORDER BY full_name ASC
-LIMIT ? OFFSET ?
-`
-
-type ListAccountsByTypeAndNameParams struct {
-	AccountType sql.NullString `json:"account_type"`
-	FullName    string         `json:"full_name"`
-	Limit       int64          `json:"limit"`
-	Offset      int64          `json:"offset"`
-}
-
-func (q *Queries) ListAccountsByTypeAndName(ctx context.Context, arg ListAccountsByTypeAndNameParams) ([]Account, error) {
-	rows, err := q.db.QueryContext(ctx, listAccountsByTypeAndName,
+	rows, err := q.db.QueryContext(ctx, listAccounts,
 		arg.AccountType,
-		arg.FullName,
-		arg.Limit,
+		arg.NamePattern,
 		arg.Offset,
+		arg.Limit,
 	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Account{}
-	for rows.Next() {
-		var i Account
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.FullName,
-			&i.ParentID,
-			&i.AccountType,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const searchAccounts = `-- name: SearchAccounts :many
-SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts
-WHERE full_name LIKE ?
-ORDER BY full_name ASC
-LIMIT 20
-`
-
-func (q *Queries) SearchAccounts(ctx context.Context, fullName string) ([]Account, error) {
-	rows, err := q.db.QueryContext(ctx, searchAccounts, fullName)
 	if err != nil {
 		return nil, err
 	}

@@ -7,91 +7,58 @@ RETURNING *;
 SELECT * FROM transactions WHERE id = ?;
 
 -- name: ListTransactions :many
-SELECT * FROM transactions
-ORDER BY date DESC, id DESC
-LIMIT ? OFFSET ?;
+SELECT t.* FROM transactions t
+WHERE (sqlc.narg('date_from') IS NULL OR t.date >= sqlc.narg('date_from'))
+  AND (sqlc.narg('date_to') IS NULL OR t.date <= sqlc.narg('date_to'))
+  AND (sqlc.narg('status') IS NULL OR t.status = sqlc.narg('status'))
+  AND (sqlc.narg('description') IS NULL OR t.description LIKE sqlc.narg('description'))
+  AND (sqlc.narg('currency') IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        WHERE p.transaction_id = t.id AND p.currency = sqlc.narg('currency')))
+  AND (sqlc.narg('account_id') IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        WHERE p.transaction_id = t.id AND p.account_id = sqlc.narg('account_id')))
+  AND (sqlc.narg('account_name') IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        JOIN accounts a ON a.id = p.account_id
+        WHERE p.transaction_id = t.id
+          AND (a.full_name = sqlc.narg('account_name')
+               OR (a.full_name >= sqlc.narg('account_name') || ':'
+                   AND a.full_name < sqlc.narg('account_name') || ';'))))
+  AND (sqlc.narg('tag_key') IS NULL OR EXISTS (
+        SELECT 1 FROM transaction_tags tt
+        JOIN tags tg ON tg.id = tt.tag_id
+        WHERE tt.transaction_id = t.id
+          AND tg.key = sqlc.narg('tag_key')
+          AND (sqlc.narg('tag_value') IS NULL OR tg.value = sqlc.narg('tag_value'))))
+ORDER BY t.date DESC, t.id DESC
+LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 -- name: CountTransactions :one
-SELECT COUNT(*) FROM transactions;
-
--- name: ListTransactionsByDateRange :many
-SELECT * FROM transactions
-WHERE date >= ? AND date <= ?
-ORDER BY date DESC, id DESC
-LIMIT ? OFFSET ?;
-
--- name: CountTransactionsByDateRange :one
-SELECT COUNT(*) FROM transactions WHERE date >= ? AND date <= ?;
-
--- name: ListTransactionsByStatus :many
-SELECT * FROM transactions
-WHERE status = ?
-ORDER BY date DESC, id DESC
-LIMIT ? OFFSET ?;
-
--- name: ListTransactionsByCurrency :many
-SELECT DISTINCT t.* FROM transactions t
-JOIN postings p ON p.transaction_id = t.id
-WHERE p.currency = ?
-ORDER BY t.date DESC, t.id DESC
-LIMIT ? OFFSET ?;
-
--- name: CountTransactionsByCurrency :one
-SELECT COUNT(DISTINCT t.id) FROM transactions t
-JOIN postings p ON p.transaction_id = t.id
-WHERE p.currency = ?;
-
--- name: CountTransactionsByStatus :one
-SELECT COUNT(*) FROM transactions WHERE status = ?;
-
--- name: ListTransactionsByDescription :many
-SELECT * FROM transactions
-WHERE description LIKE ?
-ORDER BY date DESC, id DESC
-LIMIT ? OFFSET ?;
-
--- name: CountTransactionsByDescription :one
-SELECT COUNT(*) FROM transactions WHERE description LIKE ?;
-
--- name: ListTransactionsByAccount :many
-SELECT DISTINCT t.* FROM transactions t
-JOIN postings p ON p.transaction_id = t.id
-WHERE p.account_id = ?
-ORDER BY t.date DESC, t.id DESC
-LIMIT ? OFFSET ?;
-
--- name: CountTransactionsByAccount :one
-SELECT COUNT(DISTINCT t.id) FROM transactions t
-JOIN postings p ON p.transaction_id = t.id
-WHERE p.account_id = ?;
-
--- name: ListTransactionsByTagKey :many
-SELECT DISTINCT t.* FROM transactions t
-JOIN transaction_tags tt ON tt.transaction_id = t.id
-JOIN tags tg ON tg.id = tt.tag_id
-WHERE tg.key = ?
-ORDER BY t.date DESC, t.id DESC
-LIMIT ? OFFSET ?;
-
--- name: CountTransactionsByTagKey :one
-SELECT COUNT(DISTINCT t.id) FROM transactions t
-JOIN transaction_tags tt ON tt.transaction_id = t.id
-JOIN tags tg ON tg.id = tt.tag_id
-WHERE tg.key = ?;
-
--- name: ListTransactionsByTagKeyValue :many
-SELECT DISTINCT t.* FROM transactions t
-JOIN transaction_tags tt ON tt.transaction_id = t.id
-JOIN tags tg ON tg.id = tt.tag_id
-WHERE tg.key = ? AND tg.value = ?
-ORDER BY t.date DESC, t.id DESC
-LIMIT ? OFFSET ?;
-
--- name: CountTransactionsByTagKeyValue :one
-SELECT COUNT(DISTINCT t.id) FROM transactions t
-JOIN transaction_tags tt ON tt.transaction_id = t.id
-JOIN tags tg ON tg.id = tt.tag_id
-WHERE tg.key = ? AND tg.value = ?;
+SELECT COUNT(*) FROM transactions t
+WHERE (sqlc.narg('date_from') IS NULL OR t.date >= sqlc.narg('date_from'))
+  AND (sqlc.narg('date_to') IS NULL OR t.date <= sqlc.narg('date_to'))
+  AND (sqlc.narg('status') IS NULL OR t.status = sqlc.narg('status'))
+  AND (sqlc.narg('description') IS NULL OR t.description LIKE sqlc.narg('description'))
+  AND (sqlc.narg('currency') IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        WHERE p.transaction_id = t.id AND p.currency = sqlc.narg('currency')))
+  AND (sqlc.narg('account_id') IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        WHERE p.transaction_id = t.id AND p.account_id = sqlc.narg('account_id')))
+  AND (sqlc.narg('account_name') IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        JOIN accounts a ON a.id = p.account_id
+        WHERE p.transaction_id = t.id
+          AND (a.full_name = sqlc.narg('account_name')
+               OR (a.full_name >= sqlc.narg('account_name') || ':'
+                   AND a.full_name < sqlc.narg('account_name') || ';'))))
+  AND (sqlc.narg('tag_key') IS NULL OR EXISTS (
+        SELECT 1 FROM transaction_tags tt
+        JOIN tags tg ON tg.id = tt.tag_id
+        WHERE tt.transaction_id = t.id
+          AND tg.key = sqlc.narg('tag_key')
+          AND (sqlc.narg('tag_value') IS NULL OR tg.value = sqlc.narg('tag_value'))));
 
 -- name: UpdateTransaction :one
 UPDATE transactions

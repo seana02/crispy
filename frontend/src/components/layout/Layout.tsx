@@ -119,7 +119,7 @@ const TopBar = () => {
                 .join(' ');
 
             items.push({
-                label: i === segments.length - 1 ? label : `${label} #${segment}`,
+                label: i === segments.length - 1 ? label : `${label}`,
                 path: i === segments.length - 1 ? undefined : path,
                 active: i === segments.length - 1,
             });

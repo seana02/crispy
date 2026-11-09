@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/testutil"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/testutil"
 	"github.com/shopspring/decimal"
 )
 
@@ -602,37 +602,30 @@ func TestResolvePostingAccountID_CreatesHierarchy(t *testing.T) {
 	}
 
 	// Verify the intermediate "Food" was created with correct parent
-	results, err := acctSvc.SearchAccounts("Expenses:Food")
+	a, err := acctSvc.queries.GetAccountByFullName(ctx(), "Expenses:Food")
 	if err != nil {
 		t.Fatalf("failed to search: %v", err)
 	}
-	found := false
-	for _, a := range results {
-		if a.FullName == "Expenses:Food" {
-			found = true
-			if a.ParentID == nil {
-				t.Error("expected Food to have a parent")
-			}
-		}
+	if !a.ParentID.Valid {
+		t.Error("expected Food to have a parent")
 	}
-	if !found {
+	if a.FullName != "Expenses:Food" {
 		t.Error("intermediate account 'Expenses:Food' was not created")
 	}
 
 	// Verify the root "Expenses" was created with type "expense" (from SuggestAccountType)
-	results, err = acctSvc.SearchAccounts("Expenses")
+	a, err = acctSvc.queries.GetAccountByFullName(ctx(), "Expenses")
 	if err != nil {
 		t.Fatalf("failed to search: %v", err)
 	}
-	for _, a := range results {
-		if a.FullName == "Expenses" {
-			if a.AccountType != "expense" {
-				t.Errorf("expected root 'Expenses' to have type 'expense', got %q", a.AccountType)
-			}
-			if a.ParentID != nil {
-				t.Error("expected root 'Expenses' to have nil parent_id")
-			}
-		}
+	if a.FullName != "Expenses" {
+		t.Fatalf("intermediate account 'Expenses' was not created")
+	}
+	if a.AccountType.String != "expense" {
+		t.Errorf("expected root 'Expenses' to have type 'expense', got %q", a.AccountType.String)
+	}
+	if a.ParentID.Valid {
+		t.Error("expected root 'Expenses' to have nil parent_id")
 	}
 }
 
@@ -663,13 +656,12 @@ func TestResolvePostingAccountID_PartialHierarchyExists(t *testing.T) {
 	}
 
 	// Verify Food was created under the pre-existing Expenses
-	results, _ := acctSvc.SearchAccounts("Expenses:Food")
-	for _, a := range results {
-		if a.FullName == "Expenses:Food" {
-			if a.ParentID == nil || *a.ParentID != expenses.ID {
-				t.Errorf("expected Food's parent to be Expenses (id=%d), got %v", expenses.ID, a.ParentID)
-			}
-		}
+	a, _ := acctSvc.queries.GetAccountByFullName(ctx(), "Expenses:Food")
+	if a.FullName != "Expenses:Food" {
+		t.Fatalf("intermediate account 'Expenses:Food' was not created")
+	}
+	if !a.ParentID.Valid || a.ParentID.Int64 != expenses.ID {
+		t.Errorf("expected Food's parent to be Expenses (id=%d), got %v", expenses.ID, a.ParentID)
 	}
 }
 

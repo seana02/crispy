@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 
-	"github.com/crispy-2/backend/internal/service"
+	"github.com/crispy/backend/internal/service"
 )
 
 func SetupRouter(
@@ -26,10 +26,10 @@ func SetupRouter(
 	// Account routes
 	mux.HandleFunc("GET /api/accounts", listAccountsHandler(accountSvc))
 	mux.HandleFunc("POST /api/accounts", createAccountHandler(accountSvc))
-	mux.HandleFunc("GET /api/accounts/search", searchAccountsHandler(accountSvc))
 	mux.HandleFunc("GET /api/accounts/{id}", getAccountHandler(accountSvc))
 	mux.HandleFunc("PUT /api/accounts/{id}", updateAccountHandler(accountSvc))
 	mux.HandleFunc("DELETE /api/accounts/{id}", deleteAccountHandler(accountSvc))
+	mux.HandleFunc("GET /api/accounts/batch/{ids}", getAccountsByIdsHandler(accountSvc))
 
 	// Transaction routes
 	mux.HandleFunc("POST /api/transactions", createTransactionHandler(transactionSvc))

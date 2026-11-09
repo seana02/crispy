@@ -11,108 +11,56 @@ import (
 )
 
 const countTransactions = `-- name: CountTransactions :one
-SELECT COUNT(*) FROM transactions
+SELECT COUNT(*) FROM transactions t
+WHERE (?1 IS NULL OR t.date >= ?1)
+  AND (?2 IS NULL OR t.date <= ?2)
+  AND (?3 IS NULL OR t.status = ?3)
+  AND (?4 IS NULL OR t.description LIKE ?4)
+  AND (?5 IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        WHERE p.transaction_id = t.id AND p.currency = ?5))
+  AND (?6 IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        WHERE p.transaction_id = t.id AND p.account_id = ?6))
+  AND (?7 IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        JOIN accounts a ON a.id = p.account_id
+        WHERE p.transaction_id = t.id
+          AND (a.full_name = ?7
+               OR (a.full_name >= ?7 || ':'
+                   AND a.full_name < ?7 || ';'))))
+  AND (?8 IS NULL OR EXISTS (
+        SELECT 1 FROM transaction_tags tt
+        JOIN tags tg ON tg.id = tt.tag_id
+        WHERE tt.transaction_id = t.id
+          AND tg.key = ?8
+          AND (?9 IS NULL OR tg.value = ?9)))
 `
 
-func (q *Queries) CountTransactions(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactions)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountTransactionsParams struct {
+	DateFrom    interface{} `json:"date_from"`
+	DateTo      interface{} `json:"date_to"`
+	Status      interface{} `json:"status"`
+	Description interface{} `json:"description"`
+	Currency    interface{} `json:"currency"`
+	AccountID   interface{} `json:"account_id"`
+	AccountName interface{} `json:"account_name"`
+	TagKey      interface{} `json:"tag_key"`
+	TagValue    interface{} `json:"tag_value"`
 }
 
-const countTransactionsByAccount = `-- name: CountTransactionsByAccount :one
-SELECT COUNT(DISTINCT t.id) FROM transactions t
-JOIN postings p ON p.transaction_id = t.id
-WHERE p.account_id = ?
-`
-
-func (q *Queries) CountTransactionsByAccount(ctx context.Context, accountID int64) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactionsByAccount, accountID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countTransactionsByCurrency = `-- name: CountTransactionsByCurrency :one
-SELECT COUNT(DISTINCT t.id) FROM transactions t
-JOIN postings p ON p.transaction_id = t.id
-WHERE p.currency = ?
-`
-
-func (q *Queries) CountTransactionsByCurrency(ctx context.Context, currency string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactionsByCurrency, currency)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countTransactionsByDateRange = `-- name: CountTransactionsByDateRange :one
-SELECT COUNT(*) FROM transactions WHERE date >= ? AND date <= ?
-`
-
-type CountTransactionsByDateRangeParams struct {
-	Date   string `json:"date"`
-	Date_2 string `json:"date_2"`
-}
-
-func (q *Queries) CountTransactionsByDateRange(ctx context.Context, arg CountTransactionsByDateRangeParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactionsByDateRange, arg.Date, arg.Date_2)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countTransactionsByDescription = `-- name: CountTransactionsByDescription :one
-SELECT COUNT(*) FROM transactions WHERE description LIKE ?
-`
-
-func (q *Queries) CountTransactionsByDescription(ctx context.Context, description string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactionsByDescription, description)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countTransactionsByStatus = `-- name: CountTransactionsByStatus :one
-SELECT COUNT(*) FROM transactions WHERE status = ?
-`
-
-func (q *Queries) CountTransactionsByStatus(ctx context.Context, status string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactionsByStatus, status)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countTransactionsByTagKey = `-- name: CountTransactionsByTagKey :one
-SELECT COUNT(DISTINCT t.id) FROM transactions t
-JOIN transaction_tags tt ON tt.transaction_id = t.id
-JOIN tags tg ON tg.id = tt.tag_id
-WHERE tg.key = ?
-`
-
-func (q *Queries) CountTransactionsByTagKey(ctx context.Context, key string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactionsByTagKey, key)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countTransactionsByTagKeyValue = `-- name: CountTransactionsByTagKeyValue :one
-SELECT COUNT(DISTINCT t.id) FROM transactions t
-JOIN transaction_tags tt ON tt.transaction_id = t.id
-JOIN tags tg ON tg.id = tt.tag_id
-WHERE tg.key = ? AND tg.value = ?
-`
-
-type CountTransactionsByTagKeyValueParams struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
-func (q *Queries) CountTransactionsByTagKeyValue(ctx context.Context, arg CountTransactionsByTagKeyValueParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countTransactionsByTagKeyValue, arg.Key, arg.Value)
+func (q *Queries) CountTransactions(ctx context.Context, arg CountTransactionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTransactions,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Status,
+		arg.Description,
+		arg.Currency,
+		arg.AccountID,
+		arg.AccountName,
+		arg.TagKey,
+		arg.TagValue,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -180,343 +128,61 @@ func (q *Queries) GetTransaction(ctx context.Context, id int64) (Transaction, er
 }
 
 const listTransactions = `-- name: ListTransactions :many
-SELECT id, date, description, status, recurring_template_id, created_at, updated_at FROM transactions
-ORDER BY date DESC, id DESC
-LIMIT ? OFFSET ?
+SELECT t.id, t.date, t.description, t.status, t.recurring_template_id, t.created_at, t.updated_at FROM transactions t
+WHERE (?1 IS NULL OR t.date >= ?1)
+  AND (?2 IS NULL OR t.date <= ?2)
+  AND (?3 IS NULL OR t.status = ?3)
+  AND (?4 IS NULL OR t.description LIKE ?4)
+  AND (?5 IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        WHERE p.transaction_id = t.id AND p.currency = ?5))
+  AND (?6 IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        WHERE p.transaction_id = t.id AND p.account_id = ?6))
+  AND (?7 IS NULL OR EXISTS (
+        SELECT 1 FROM postings p
+        JOIN accounts a ON a.id = p.account_id
+        WHERE p.transaction_id = t.id
+          AND (a.full_name = ?7
+               OR (a.full_name >= ?7 || ':'
+                   AND a.full_name < ?7 || ';'))))
+  AND (?8 IS NULL OR EXISTS (
+        SELECT 1 FROM transaction_tags tt
+        JOIN tags tg ON tg.id = tt.tag_id
+        WHERE tt.transaction_id = t.id
+          AND tg.key = ?8
+          AND (?9 IS NULL OR tg.value = ?9)))
+ORDER BY t.date DESC, t.id DESC
+LIMIT ?11 OFFSET ?10
 `
 
 type ListTransactionsParams struct {
-	Limit  int64 `json:"limit"`
-	Offset int64 `json:"offset"`
+	DateFrom    interface{} `json:"date_from"`
+	DateTo      interface{} `json:"date_to"`
+	Status      interface{} `json:"status"`
+	Description interface{} `json:"description"`
+	Currency    interface{} `json:"currency"`
+	AccountID   interface{} `json:"account_id"`
+	AccountName interface{} `json:"account_name"`
+	TagKey      interface{} `json:"tag_key"`
+	TagValue    interface{} `json:"tag_value"`
+	Offset      int64       `json:"offset"`
+	Limit       int64       `json:"limit"`
 }
 
 func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactions, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Transaction{}
-	for rows.Next() {
-		var i Transaction
-		if err := rows.Scan(
-			&i.ID,
-			&i.Date,
-			&i.Description,
-			&i.Status,
-			&i.RecurringTemplateID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTransactionsByAccount = `-- name: ListTransactionsByAccount :many
-SELECT DISTINCT t.id, t.date, t.description, t.status, t.recurring_template_id, t.created_at, t.updated_at FROM transactions t
-JOIN postings p ON p.transaction_id = t.id
-WHERE p.account_id = ?
-ORDER BY t.date DESC, t.id DESC
-LIMIT ? OFFSET ?
-`
-
-type ListTransactionsByAccountParams struct {
-	AccountID int64 `json:"account_id"`
-	Limit     int64 `json:"limit"`
-	Offset    int64 `json:"offset"`
-}
-
-func (q *Queries) ListTransactionsByAccount(ctx context.Context, arg ListTransactionsByAccountParams) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionsByAccount, arg.AccountID, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Transaction{}
-	for rows.Next() {
-		var i Transaction
-		if err := rows.Scan(
-			&i.ID,
-			&i.Date,
-			&i.Description,
-			&i.Status,
-			&i.RecurringTemplateID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTransactionsByCurrency = `-- name: ListTransactionsByCurrency :many
-SELECT DISTINCT t.id, t.date, t.description, t.status, t.recurring_template_id, t.created_at, t.updated_at FROM transactions t
-JOIN postings p ON p.transaction_id = t.id
-WHERE p.currency = ?
-ORDER BY t.date DESC, t.id DESC
-LIMIT ? OFFSET ?
-`
-
-type ListTransactionsByCurrencyParams struct {
-	Currency string `json:"currency"`
-	Limit    int64  `json:"limit"`
-	Offset   int64  `json:"offset"`
-}
-
-func (q *Queries) ListTransactionsByCurrency(ctx context.Context, arg ListTransactionsByCurrencyParams) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionsByCurrency, arg.Currency, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Transaction{}
-	for rows.Next() {
-		var i Transaction
-		if err := rows.Scan(
-			&i.ID,
-			&i.Date,
-			&i.Description,
-			&i.Status,
-			&i.RecurringTemplateID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTransactionsByDateRange = `-- name: ListTransactionsByDateRange :many
-SELECT id, date, description, status, recurring_template_id, created_at, updated_at FROM transactions
-WHERE date >= ? AND date <= ?
-ORDER BY date DESC, id DESC
-LIMIT ? OFFSET ?
-`
-
-type ListTransactionsByDateRangeParams struct {
-	Date   string `json:"date"`
-	Date_2 string `json:"date_2"`
-	Limit  int64  `json:"limit"`
-	Offset int64  `json:"offset"`
-}
-
-func (q *Queries) ListTransactionsByDateRange(ctx context.Context, arg ListTransactionsByDateRangeParams) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionsByDateRange,
-		arg.Date,
-		arg.Date_2,
-		arg.Limit,
+	rows, err := q.db.QueryContext(ctx, listTransactions,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Status,
+		arg.Description,
+		arg.Currency,
+		arg.AccountID,
+		arg.AccountName,
+		arg.TagKey,
+		arg.TagValue,
 		arg.Offset,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Transaction{}
-	for rows.Next() {
-		var i Transaction
-		if err := rows.Scan(
-			&i.ID,
-			&i.Date,
-			&i.Description,
-			&i.Status,
-			&i.RecurringTemplateID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTransactionsByDescription = `-- name: ListTransactionsByDescription :many
-SELECT id, date, description, status, recurring_template_id, created_at, updated_at FROM transactions
-WHERE description LIKE ?
-ORDER BY date DESC, id DESC
-LIMIT ? OFFSET ?
-`
-
-type ListTransactionsByDescriptionParams struct {
-	Description string `json:"description"`
-	Limit       int64  `json:"limit"`
-	Offset      int64  `json:"offset"`
-}
-
-func (q *Queries) ListTransactionsByDescription(ctx context.Context, arg ListTransactionsByDescriptionParams) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionsByDescription, arg.Description, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Transaction{}
-	for rows.Next() {
-		var i Transaction
-		if err := rows.Scan(
-			&i.ID,
-			&i.Date,
-			&i.Description,
-			&i.Status,
-			&i.RecurringTemplateID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTransactionsByStatus = `-- name: ListTransactionsByStatus :many
-SELECT id, date, description, status, recurring_template_id, created_at, updated_at FROM transactions
-WHERE status = ?
-ORDER BY date DESC, id DESC
-LIMIT ? OFFSET ?
-`
-
-type ListTransactionsByStatusParams struct {
-	Status string `json:"status"`
-	Limit  int64  `json:"limit"`
-	Offset int64  `json:"offset"`
-}
-
-func (q *Queries) ListTransactionsByStatus(ctx context.Context, arg ListTransactionsByStatusParams) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionsByStatus, arg.Status, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Transaction{}
-	for rows.Next() {
-		var i Transaction
-		if err := rows.Scan(
-			&i.ID,
-			&i.Date,
-			&i.Description,
-			&i.Status,
-			&i.RecurringTemplateID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTransactionsByTagKey = `-- name: ListTransactionsByTagKey :many
-SELECT DISTINCT t.id, t.date, t.description, t.status, t.recurring_template_id, t.created_at, t.updated_at FROM transactions t
-JOIN transaction_tags tt ON tt.transaction_id = t.id
-JOIN tags tg ON tg.id = tt.tag_id
-WHERE tg.key = ?
-ORDER BY t.date DESC, t.id DESC
-LIMIT ? OFFSET ?
-`
-
-type ListTransactionsByTagKeyParams struct {
-	Key    string `json:"key"`
-	Limit  int64  `json:"limit"`
-	Offset int64  `json:"offset"`
-}
-
-func (q *Queries) ListTransactionsByTagKey(ctx context.Context, arg ListTransactionsByTagKeyParams) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionsByTagKey, arg.Key, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Transaction{}
-	for rows.Next() {
-		var i Transaction
-		if err := rows.Scan(
-			&i.ID,
-			&i.Date,
-			&i.Description,
-			&i.Status,
-			&i.RecurringTemplateID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTransactionsByTagKeyValue = `-- name: ListTransactionsByTagKeyValue :many
-SELECT DISTINCT t.id, t.date, t.description, t.status, t.recurring_template_id, t.created_at, t.updated_at FROM transactions t
-JOIN transaction_tags tt ON tt.transaction_id = t.id
-JOIN tags tg ON tg.id = tt.tag_id
-WHERE tg.key = ? AND tg.value = ?
-ORDER BY t.date DESC, t.id DESC
-LIMIT ? OFFSET ?
-`
-
-type ListTransactionsByTagKeyValueParams struct {
-	Key    string `json:"key"`
-	Value  string `json:"value"`
-	Limit  int64  `json:"limit"`
-	Offset int64  `json:"offset"`
-}
-
-func (q *Queries) ListTransactionsByTagKeyValue(ctx context.Context, arg ListTransactionsByTagKeyValueParams) ([]Transaction, error) {
-	rows, err := q.db.QueryContext(ctx, listTransactionsByTagKeyValue,
-		arg.Key,
-		arg.Value,
 		arg.Limit,
-		arg.Offset,
 	)
 	if err != nil {
 		return nil, err

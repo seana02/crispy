@@ -4,15 +4,15 @@ import { getAccounts, createAccount as createAccountApi, updateAccount as update
 export function useAccounts() {
   const [page, setPage] = createSignal(1);
   const [pageSize, setPageSize] = createSignal(10);
-  const [searchQuery, setSearchQuery] = createSignal('');
+  const [nameFilter, setNameFilter] = createSignal('');
   const [typeFilter, setTypeFilter] = createSignal('');
 
   const [accountsResource, { refetch }] = createResource(() => {
-    const params: { page?: number; per_page?: number; search?: string; type?: string } = {
+    const params: { page?: number; per_page?: number; account_name?: string; type?: string } = {
       page: page(),
       per_page: pageSize(),
     };
-    if (searchQuery()) params.search = searchQuery();
+    if (nameFilter()) params.account_name = nameFilter();
     if (typeFilter()) params.type = typeFilter();
     return getAccounts(params);
   });
@@ -43,8 +43,8 @@ export function useAccounts() {
     createAccount,
     updateAccount,
     deleteAccount,
-    searchQuery,
-    setSearchQuery,
+    searchQuery: nameFilter,
+    setSearchQuery: setNameFilter,
     typeFilter,
     setTypeFilter,
     page,

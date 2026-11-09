@@ -11,23 +11,26 @@
   display: flex;
   align-items: center;
   gap: 4px;
+
+  * {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    font-size: 14px;
+    font-weight: 500;
+    font-family: var(--font-family);
+    color: var(--color-text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
 
 .pagination-btn {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  font-size: 14px;
-  font-weight: 500;
-  font-family: var(--font-family);
-  color: var(--color-text-primary);
   background-color: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   transition: all 0.2s ease;
 
   &:disabled {

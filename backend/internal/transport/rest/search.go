@@ -3,8 +3,8 @@ package rest
 import (
 	"net/http"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/service"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/service"
 )
 
 func globalSearchHandler(svc *service.SearchService) http.HandlerFunc {

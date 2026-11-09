@@ -41,17 +41,33 @@
   font-weight: 600;
   text-transform: capitalize;
 
-  &.spending { background-color: color-mix(in srgb, var(--color-neon-yellow) 15%, transparent); color: var(--color-neon-yellow); }
-  &.saving   { background-color: color-mix(in srgb, var(--color-neon-green) 15%, transparent); color: var(--color-neon-green); }
+  &.spending {
+    background-color: color-mix(in srgb, var(--color-neon-yellow) 15%, transparent);
+    color: var(--color-neon-yellow);
+  }
+
+  &.saving {
+    background-color: color-mix(in srgb, var(--color-neon-green) 15%, transparent);
+    color: var(--color-neon-green);
+  }
 }
 
-.budget-target {
+
+.budget-text {
   display: flex;
   justify-content: space-between;
   align-items: center;
 
-  & .target-label { font-size: 12px; color: var(--color-text-secondary); }
-  & .target-value { font-family: var(--font-family-mono); font-size: 16px; color: var(--color-text-primary); }
+  & .text-label {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+  }
+
+  & .text-value {
+    font-family: var(--font-family-mono);
+    font-size: 16px;
+    color: var(--color-text-primary);
+  }
 }
 
 .budget-card-actions {

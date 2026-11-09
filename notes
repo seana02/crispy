@@ -1,4 +1,59 @@
-getAccounts with a typeFilter only gets root-level accounts
-standardize error banners
-- src/pages/Accounts
-- StyledList
+# Issues
+
+## Dashboard
+- Net Worth, Assets, Liabilities totals are empty
+- Widgets
+
+## Accounts
+x list "Per page" doesn't do anything
+x parent accounts don't list transactions of children
+x view account page's "Per page" doesn't do anything
+x account breadcrumbs "Accounts #accounts"?
+x Edit/Delete/Back buttons are really tall
+x should default to non root account (or just opinionate root accts and remove entirely)
+
+## Transactions
+x from/to dates not labeled
+x shouldn't require both from and to
+- you can only use 1 filter at a time (overhaul filter system)
+x status filter does nothing
+x search bar does nothing
+x bulk status change
+x decimals are dropped ($2.1)
+x New/Edit Transaction page spacing
+x New/Edit Transaction page Postings overflow instead of scrolling
+x Transactions with too many Postings overflow instead of scrolling
+x Remove Transaction Details page's Total box
+x Switch Transaction Details page's tags box and description box
+x breadcrumbs "Transactions #transactions"?
+
+## Budgets
+x no indications
+x doesn't list tracked accounts
+x missing progress bar in details page
+x edit page doesn't populate values
+
+## Reports
+- balance sheet doesn't compute anything
+- income statement doesn't compute anything
+
+## Tags
+- doesn't have to be row-by-row list
+- can't delete tags
+
+## Recurring
+- New Recurring sends a GET request to /api/recurring-templates/undefined
+- Merge Monthly on Day with Every N Months
+- Add Day of Week to Every N Weeks
+- can't create
+
+## Exchange Rates
+- can't edit
+- can't invert
+- filters don't work
+
+## Settings
+- default/display currency unused
+- display date format does nothing
+- theme is blank
+

@@ -4,13 +4,13 @@ import { Account, PaginatedResult } from './types';
 export async function getAccounts(params?: {
   page?: number;
   per_page?: number;
-  search?: string;
+  account_name?: string;
   type?: string;
 }): Promise<PaginatedResult<Account>> {
   const p = new URLSearchParams();
   if (params?.page) p.append('page', params.page.toString());
   if (params?.per_page) p.append('per_page', params.per_page.toString());
-  if (params?.search) p.append('search', params.search);
+  if (params?.account_name) p.append('name_filter', params.account_name);
   if (params?.type) p.append('account_type', params.type);
   return fetchApi<PaginatedResult<Account>>(`/accounts${p.toString() ? '?' + p.toString() : ''}`);
 }
@@ -19,8 +19,8 @@ export async function getAccount(id: string): Promise<Account> {
   return fetchApi<Account>(`/accounts/${id}`);
 }
 
-export async function searchAccounts(query: string): Promise<Account[]> {
-  return fetchApi<Account[]>(`/accounts/search?q=${encodeURIComponent(query)}`);
+export async function getAccountsByIds(ids: string): Promise<Account[]> {
+  return fetchApi<Account[]>(`/accounts/batch/${ids}`);
 }
 
 export async function createAccount(data: {

@@ -16,11 +16,21 @@ export default function AccountDetail() {
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = createSignal(false);
     const [search, setSearch] = createSignal('');
     const [page, setPage] = createSignal(1);
-    const [perPage] = createSignal(10);
+    const [perPage, setPerPage] = createSignal(10);
 
     const [account] = createResource(() => getAccount(params.id));
-    const [transactionsResource] = createResource(() =>
-        getTransactions({ page: page(), per_page: perPage(), search: search() || undefined, account_id: params.id })
+    const [transactionsResource] = createResource(
+        () => {
+            const acc = account();
+            if (!acc) return false;
+            return {
+                ppage: page(),
+                per_page: perPage(),
+                search: search() || undefined,
+                account_prefix: acc.full_name,
+            }
+        },
+        getTransactions
     );
 
     const transactions = createMemo(() => transactionsResource()?.data ?? []);
@@ -84,7 +94,7 @@ export default function AccountDetail() {
                             searchValue={search()}
                             onSearchChange={(q) => { setSearch(q); setPage(1); }}
                             searchPlaceholder="Search transactions..."
-                            pagination={{ page: page(), perPage: perPage(), total: meta().total, totalPages: meta().totalPages, onPageChange: (p) => { setPage(p); } }}
+                            pagination={{ page: page(), perPage: perPage(), total: meta().total, totalPages: meta().totalPages, onPageChange: (p) => { setPage(p); }, onPerPageChange: setPerPage }}
                             actions={actions}
                             renderRow={(tx) => (
                                 <div class="tx-row">

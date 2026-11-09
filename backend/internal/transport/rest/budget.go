@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/service"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/service"
 )
 
 type createBudgetRequest struct {
@@ -152,7 +152,7 @@ func computeBudgetCurrentHandler(svc *service.BudgetService) http.HandlerFunc {
 			return
 		}
 
-		current, err := svc.ComputeBudgetCurrent(id, dateFrom, dateTo)
+		current, percent, err := svc.ComputeBudgetCurrent(id, dateFrom, dateTo)
 		if err != nil {
 			writeError(w, err)
 			return
@@ -160,6 +160,7 @@ func computeBudgetCurrentHandler(svc *service.BudgetService) http.HandlerFunc {
 
 		writeOK(w, map[string]string{
 			"current_amount": current.String(),
+			"percent": percent.StringFixed(2),
 		})
 	}
 }

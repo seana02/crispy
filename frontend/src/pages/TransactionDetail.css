@@ -1,4 +1,9 @@
-.tx-detail { padding: 20px; }
+.tx-detail {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 
 .tx-detail-header {
   display: flex;
@@ -8,16 +13,27 @@
   gap: 16px;
   flex-wrap: wrap;
 
-  & h1 { margin: 0; font-size: 28px; color: var(--color-text-primary); }
+  & h1 {
+    margin: 0;
+    font-size: 28px;
+    color: var(--color-text-primary);
+  }
 }
 
-.tx-detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tx-detail-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 
-.tx-detail-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+.tx-detail-row {
+  display: flex;
   gap: 16px;
   margin-bottom: 24px;
+
+  .tx-detail-description {
+    flex: 1;
+  }
 }
 
 .tx-detail-field {
@@ -47,7 +63,10 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
 
-    &:focus { outline: none; border-color: var(--color-primary); }
+    &:focus {
+      outline: none;
+      border-color: var(--color-primary);
+    }
   }
 }
 
@@ -69,13 +88,21 @@
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+}
+
+.postings-list-wrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .postings-list {
   background-color: var(--color-bg-surface);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
 }
 
 .posting-row {
@@ -86,7 +113,9 @@
   border-bottom: 1px solid var(--color-border);
   gap: 12px;
 
-  &:last-child { border-bottom: none; }
+  &:last-child {
+    border-bottom: none;
+  }
 }
 
 .posting-account {
@@ -94,5 +123,7 @@
   color: var(--color-primary);
   text-decoration: none;
 
-  &:hover { text-decoration: underline; }
+  &:hover {
+    text-decoration: underline;
+  }
 }

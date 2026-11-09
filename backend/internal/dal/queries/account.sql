@@ -9,40 +9,20 @@ SELECT * FROM accounts WHERE id = ?;
 -- name: GetAccountByFullName :one
 SELECT * FROM accounts WHERE full_name = ?;
 
+-- name: GetAccountsByIds :many
+SELECT * FROM accounts WHERE id in (sqlc.slice('ids'));
+
 -- name: ListAccounts :many
 SELECT * FROM accounts
+WHERE (sqlc.narg('account_type') IS NULL or account_type = sqlc.narg('account_type'))
+  AND (sqlc.narg('name_pattern') IS NULL OR full_name LIKE sqlc.narg('name_pattern'))
 ORDER BY full_name ASC
-LIMIT ? OFFSET ?;
+LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 -- name: CountAccounts :one
-SELECT COUNT(*) FROM accounts;
-
--- name: ListAccountsByType :many
-SELECT * FROM accounts
-WHERE account_type = ?
-ORDER BY full_name ASC
-LIMIT ? OFFSET ?;
-
--- name: CountAccountsByType :one
-SELECT COUNT(*) FROM accounts WHERE account_type = ?;
-
--- name: ListAccountsByName :many
-SELECT * FROM accounts
-WHERE full_name LIKE ?
-ORDER BY full_name ASC
-LIMIT ? OFFSET ?;
-
--- name: CountAccountsByName :one
-SELECT COUNT(*) FROM accounts WHERE full_name LIKE ?;
-
--- name: ListAccountsByTypeAndName :many
-SELECT * FROM accounts
-WHERE account_type = ? AND full_name LIKE ?
-ORDER BY full_name ASC
-LIMIT ? OFFSET ?;
-
--- name: CountAccountsByTypeAndName :one
-SELECT COUNT(*) FROM accounts WHERE account_type = ? AND full_name LIKE ?;
+SELECT COUNT(*) FROM accounts
+WHERE (sqlc.narg('account_type') IS NULL OR account_type = sqlc.narg('account_type'))
+  AND (sqlc.narg('name_pattern') IS NULL OR full_name LIKE sqlc.narg('name_pattern'));
 
 -- name: UpdateAccount :one
 UPDATE accounts
@@ -57,14 +37,10 @@ DELETE FROM accounts WHERE id = ?;
 -- name: GetChildAccounts :many
 SELECT * FROM accounts WHERE parent_id = ?;
 
--- name: SearchAccounts :many
-SELECT * FROM accounts
-WHERE full_name LIKE ?
-ORDER BY full_name ASC
-LIMIT 20;
-
 -- name: GetDescendantAccounts :many
-SELECT * FROM accounts WHERE full_name LIKE ? ORDER BY full_name ASC;
+SELECT * FROM accounts
+WHERE full_name >= sqlc.arg('prefix') || ':' AND full_name < sqlc.arg('prefix') || ';'
+ORDER BY full_name ASC;
 
 -- name: HasPostingsForAccount :one
 SELECT EXISTS(SELECT 1 FROM postings WHERE account_id = ?) AS has_postings;

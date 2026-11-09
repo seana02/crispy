@@ -1,11 +1,11 @@
 package service
 
 import (
-    "testing"
+	"testing"
 
-    "github.com/crispy-2/backend/internal/model"
-    "github.com/crispy-2/backend/internal/testutil"
-    "github.com/shopspring/decimal"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/testutil"
+	"github.com/shopspring/decimal"
 )
 
 // Integration tests cover end-to-end workflows through the backend (service + DAL + database).
@@ -157,12 +157,13 @@ func TestIntegration_BudgetLifecycle(t *testing.T) {
     }, nil)
 
     // Compute budget
-    current, err := budgetSvc.ComputeBudgetCurrent(budget.ID, "2026-10-01", "2026-10-31")
+    current, percent, err := budgetSvc.ComputeBudgetCurrent(budget.ID, "2026-10-01", "2026-10-31")
     if err != nil {
         t.Fatalf("failed to compute budget: %v", err)
     }
     // 200 + 50 = 250 spent
     testutil.AssertDecimalEqual(t, decimal.RequireFromString("250"), current.Decimal)
+	testutil.AssertDecimalEqual(t, decimal.RequireFromString("50"), percent.Decimal)
 
     // Verify budget is under target (500)
     if current.Decimal.GreaterThan(budget.TargetAmount.Decimal) {

@@ -3,7 +3,7 @@ package service
 import (
 	"testing"
 
-	"github.com/crispy-2/backend/internal/testutil"
+	"github.com/crispy/backend/internal/testutil"
 )
 
 func TestGlobalSearch_FindsAccounts(t *testing.T) {

@@ -1,7 +1,7 @@
-import { createMemo, createSignal } from 'solid-js';
+import { createMemo, createSignal, For } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { createResource } from 'solid-js';
-import { getTransactions, deleteTransaction } from '../api/transaction';
+import { getTransactions, deleteTransaction, updateTransaction } from '../api/transaction';
 import { Transaction } from '../api/types';
 import { StyledList } from '../components/lists/StyledList';
 import { ConfirmDialog } from '../components/layout/ConfirmDialog';
@@ -16,15 +16,16 @@ export default function Transactions() {
     const [dateTo, setDateTo] = createSignal('');
     const [statusFilter, setStatusFilter] = createSignal('');
     const [page, setPage] = createSignal(1);
-    const [perPage] = createSignal(10);
+    const [perPage, setPerPage] = createSignal(10);
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = createSignal(false);
     const [transactionToDelete, setTransactionToDelete] = createSignal<string | null>(null);
 
     const [transactionsResource, { refetch }] = createResource(() => ({
         page: page(), per_page: perPage(),
-        search: search() || undefined,
+        description: search() || undefined,
         date_from: dateFrom() || undefined,
         date_to: dateTo() || undefined,
+        status: statusFilter() || undefined,
     }), getTransactions);
 
     const transactions = createMemo(() => transactionsResource()?.data ?? []);
@@ -42,15 +43,29 @@ export default function Transactions() {
         return formatCurrency(p.amount, p.currency);
     };
 
+    const STATUSES = [
+        { label: "All Status", value: "" },
+        { label: "Pending", value: "pending" },
+        { label: "Posted", value: "posted" },
+        { label: "Cleared", value: "cleared" },
+    ];
+
     const filterControls = (
         <div class="transactions-filters">
-            <input type="date" value={dateFrom()} onInput={(e) => { setDateFrom(e.currentTarget.value); setPage(1); }} />
-            <input type="date" value={dateTo()} onInput={(e) => { setDateTo(e.currentTarget.value); setPage(1); }} />
+            <div class="transaction-labeled-date">
+                <label for="transaction-from-date">From:</label>
+                <input id="transaction-from-date" type="date" value={dateFrom()} onInput={(e) => { setDateFrom(e.currentTarget.value); setPage(1); }} />
+            </div>
+            <div class="transaction-labeled-date">
+                <label for="transaction-to-date">To:</label>
+                <input id="transaction-to-date" type="date" value={dateTo()} onInput={(e) => { setDateTo(e.currentTarget.value); setPage(1); }} />
+            </div>
             <select value={statusFilter()} onChange={(e) => { setStatusFilter(e.currentTarget.value); setPage(1); }}>
-                <option value="">All Status</option>
-                <option value="cleared">Cleared</option>
-                <option value="pending">Pending</option>
-                <option value="posted">Posted</option>
+                <For each={STATUSES}>
+                    {a => (
+                        <option value={a.value}>{a.label}</option>
+                    )}
+                </For>
             </select>
         </div>
     );
@@ -74,7 +89,7 @@ export default function Transactions() {
                 onSearchChange={(q) => { setSearch(q); setPage(1); }}
                 searchPlaceholder="Search transactions..."
                 filterControls={filterControls}
-                pagination={{ page: page(), perPage: perPage(), total: meta().total, totalPages: meta().totalPages, onPageChange: setPage }}
+                pagination={{ page: page(), perPage: perPage(), total: meta().total, totalPages: meta().totalPages, onPageChange: setPage, onPerPageChange: setPerPage }}
                 actions={actionButtons}
                 renderRow={(tx) => (
                     <div class="transaction-row">
@@ -88,6 +103,29 @@ export default function Transactions() {
                         )}
                     </div>
                 )}
+                getKey={b => b.id}
+                bulkActions={[
+                    {
+                        label: 'Update Status',
+                        options: STATUSES.filter(s => s.value !== ''),
+                        onClick: async (items, status) => {
+                            const results = await Promise.allSettled(items.map(i => updateTransaction(i.id, {
+                                date: i.date,
+                                description: i.description,
+                                status: status,
+                                postings: i.postings.map(p => ({
+                                    account_id: +p.account_id,
+                                    currency: p.currency,
+                                    amount: p.amount,
+                                })),
+                                tags: i.tags,
+                            })));
+                            const failed = items.filter((_, idx) => results[idx].status === 'rejected');
+                            refetch();
+                            return failed;
+                        },
+                    },
+                ]}
             />
 
             <ConfirmDialog

@@ -16,8 +16,8 @@ package wails
 import (
 	"context"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/service"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/service"
 )
 
 // App is the Wails application struct. All public methods on this struct

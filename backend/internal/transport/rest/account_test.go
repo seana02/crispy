@@ -9,9 +9,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/service"
-	"github.com/crispy-2/backend/internal/testutil"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/service"
+	"github.com/crispy/backend/internal/testutil"
 )
 
 // wirePagedResult matches the {data: [...], meta: {...}} wire format.
@@ -481,38 +481,3 @@ func TestDeleteAccountNotFound(t *testing.T) {
 	}
 }
 
-func TestSearchAccountsSuccess(t *testing.T) {
-	svc, server := setupAccountRestTest(t)
-	defer server.Close()
-
-	svc.CreateAccount("Assets", nil, "asset")
-	svc.CreateAccount("Expenses", nil, "expense")
-	svc.CreateAccount("Liabilities", nil, "liability")
-
-	req, err := http.NewRequest("GET", server.URL+"/api/accounts/search?q=asset", nil)
-	if err != nil {
-		t.Fatalf("failed to create request: %v", err)
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("failed to execute request: %v", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("expected status %d, got %d", http.StatusOK, resp.StatusCode)
-	}
-
-	var accounts []model.Account
-	if err := json.NewDecoder(resp.Body).Decode(&accounts); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-
-	if len(accounts) != 1 {
-		t.Errorf("expected 1 account, got %d", len(accounts))
-	}
-	if len(accounts) > 0 && accounts[0].Name != "Assets" {
-		t.Errorf("expected 'Assets', got %q", accounts[0].Name)
-	}
-}

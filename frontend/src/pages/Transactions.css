@@ -1,7 +1,7 @@
 .transactions-filters {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: flex-end;
   flex-wrap: wrap;
 
   & input,
@@ -19,6 +19,14 @@
       outline: none;
       border-color: var(--color-primary);
     }
+  }
+
+  .transaction-labeled-date {
+    display: flex;
+    flex-direction: column;
+    font-weight: 500;
+    font-size: 12px;
+    color: var(--color-text-secondary);
   }
 }
 

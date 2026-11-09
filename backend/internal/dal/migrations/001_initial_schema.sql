@@ -12,6 +12,7 @@ CREATE TABLE accounts (
 
 CREATE INDEX idx_accounts_parent_id ON accounts(parent_id);
 CREATE UNIQUE INDEX idx_accounts_full_name ON accounts(full_name);
+CREATE INDEX idx_accounts_type_full_name ON accounts(account_type, full_name);
 
 CREATE TABLE transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -38,6 +39,8 @@ CREATE TABLE postings (
 
 CREATE INDEX idx_postings_transaction_id ON postings(transaction_id);
 CREATE INDEX idx_postings_account_id ON postings(account_id);
+CREATE INDEX idx_postings_txn ON postings(transaction_id, account_id, currency);
+CREATE INDEX idx_postings_account ON postings(account_id, transaction_id);
 
 CREATE TABLE tags (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,6 +59,7 @@ CREATE TABLE transaction_tags (
 );
 
 CREATE INDEX idx_transaction_tags_transaction_id ON transaction_tags(transaction_id);
+CREATE INDEX idx_transaction_tags_transaction_id_tag_id ON transaction_tags(transaction_id, tag_id);
 CREATE INDEX idx_transaction_tags_tag_id ON transaction_tags(tag_id);
 
 CREATE TABLE budgets (

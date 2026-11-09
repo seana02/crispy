@@ -12,7 +12,7 @@ export default function Home() {
     const [balanceSheet] = createResource(() => getBalanceSheet());
 
     const [transactionsResource] = createResource(() => {
-        return getTransactions({ page: 1, per_page: 5, search: '' });
+        return getTransactions({ page: 1, per_page: 5, description: '' });
     });
 
     const transactions = createMemo(() => transactionsResource()?.data || []);

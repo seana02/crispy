@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/crispy-2/backend/internal/model"
-	"github.com/crispy-2/backend/internal/service"
+	"github.com/crispy/backend/internal/model"
+	"github.com/crispy/backend/internal/service"
 )
 
 type createAccountRequest struct {
@@ -90,19 +90,29 @@ func getAccountHandler(svc *service.AccountService) http.HandlerFunc {
 	}
 }
 
+func getAccountsByIdsHandler(svc *service.AccountService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ids, err := parseInt64ListQueryParam(r, "ids")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if len(ids) == 0 {
+			writeOK(w, []*model.Account{})
+		}
+		accounts, err := svc.GetAccountsByIds(ids)
+
+		writeOK(w, accounts)
+	}
+}
+
 func listAccountsHandler(svc *service.AccountService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
-		// Accept both "search" (frontend) and "name_filter" (legacy)
-		nameFilter := query.Get("search")
-		if nameFilter == "" {
-			nameFilter = query.Get("name_filter")
-		}
-		// Accept both "account_type" (frontend) and "type_filter" (legacy)
+
+		nameFilter := query.Get("name_filter")
 		typeFilter := query.Get("account_type")
-		if typeFilter == "" {
-			typeFilter = query.Get("type_filter")
-		}
+
 		pg := model.Pagination{
 			Page:     parseInt(query.Get("page"), 1),
 			PageSize: parseInt(query.Get("per_page"), parseInt(query.Get("page_size"), 20)),
@@ -133,24 +143,6 @@ func deleteAccountHandler(svc *service.AccountService) http.HandlerFunc {
 		}
 
 		writeStatusNoContent(w)
-	}
-}
-
-func searchAccountsHandler(svc *service.AccountService) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		query := r.URL.Query().Get("q")
-		if query == "" {
-			writeError(w, model.NewValidationError("missing query parameter 'q'"))
-			return
-		}
-
-		accounts, err := svc.SearchAccounts(query)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-
-		writeOK(w, accounts)
 	}
 }
 
