@@ -34,7 +34,7 @@ func (s *SearchService) GlobalSearch(query string) (*SearchResult, error) {
 	// Search accounts
 	accountRows, err := s.queries.ListAccounts(ctx(), generated.ListAccountsParams{
 		NamePattern: query,
-		Limit: 20,
+		Limit:       20,
 	})
 	if err != nil {
 		return nil, model.NewInternalError("failed to search accounts: " + err.Error())

@@ -366,21 +366,21 @@ func (s *AccountService) updateDescendantFullNames(oldPrefix, newPrefix string) 
 
 // SearchAccounts performs a fuzzy search on account full_names.
 func (s *AccountService) SearchAccounts(query string) ([]model.Account, error) {
-    // pattern := "%" + strings.ToLower(query) + "%"
+	// pattern := "%" + strings.ToLower(query) + "%"
 	pattern := "%" + query + "%"
-    rows, err := s.queries.ListAccounts(ctx(), generated.ListAccountsParams{
+	rows, err := s.queries.ListAccounts(ctx(), generated.ListAccountsParams{
 		NamePattern: pattern,
-		Limit: 20,
+		Limit:       20,
 	})
-    if err != nil {
-        return nil, model.NewInternalError("failed to search accounts: " + err.Error())
-    }
+	if err != nil {
+		return nil, model.NewInternalError("failed to search accounts: " + err.Error())
+	}
 
-    accounts := make([]model.Account, len(rows))
-    for i, r := range rows {
-        accounts[i] = *toModelAccount(r)
-    }
-    return accounts, nil
+	accounts := make([]model.Account, len(rows))
+	for i, r := range rows {
+		accounts[i] = *toModelAccount(r)
+	}
+	return accounts, nil
 }
 
 func validateAccountName(name string) error {
