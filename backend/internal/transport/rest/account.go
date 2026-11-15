@@ -10,9 +10,9 @@ import (
 )
 
 type createAccountRequest struct {
-	Name        string  `json:"name"`
-	ParentID    *int64  `json:"parent_id"`
-	AccountType string  `json:"account_type"`
+	Name        string `json:"name"`
+	ParentID    *int64 `json:"parent_id"`
+	AccountType string `json:"account_type"`
 }
 
 func createAccountHandler(svc *service.AccountService) http.HandlerFunc {
@@ -28,7 +28,7 @@ func createAccountHandler(svc *service.AccountService) http.HandlerFunc {
 
 		if strings.Contains(req.Name, ":") {
 			// Hierarchical path — create the full chain, auto-creating parents
-			account, err = svc.CreateAccountByPath(req.Name, req.AccountType)
+			account, err = svc.CreateAccountByPath(req.Name)
 		} else {
 			account, err = svc.CreateAccount(req.Name, req.ParentID, req.AccountType)
 		}
@@ -43,9 +43,9 @@ func createAccountHandler(svc *service.AccountService) http.HandlerFunc {
 }
 
 type updateAccountRequest struct {
-	Name        *string  `json:"name,omitempty"`
-	ParentID    **int64  `json:"parent_id,omitempty"`
-	AccountType string   `json:"account_type,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	ParentID    *int64  `json:"parent_id,omitempty"`
+	AccountType string  `json:"account_type,omitempty"`
 }
 
 func updateAccountHandler(svc *service.AccountService) http.HandlerFunc {
@@ -62,7 +62,7 @@ func updateAccountHandler(svc *service.AccountService) http.HandlerFunc {
 			return
 		}
 
-		account, err := svc.UpdateAccount(id, req.Name, req.ParentID, req.AccountType)
+		account, err := svc.UpdateAccount(id, *req.Name, req.ParentID, req.AccountType)
 		if err != nil {
 			writeError(w, err)
 			return

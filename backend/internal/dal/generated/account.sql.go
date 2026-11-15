@@ -72,7 +72,7 @@ func (q *Queries) DeleteAccount(ctx context.Context, id int64) error {
 }
 
 const getAccount = `-- name: GetAccount :one
-SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE id = ?
+SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE id = ?1
 `
 
 func (q *Queries) GetAccount(ctx context.Context, id int64) (Account, error) {
@@ -91,7 +91,7 @@ func (q *Queries) GetAccount(ctx context.Context, id int64) (Account, error) {
 }
 
 const getAccountByFullName = `-- name: GetAccountByFullName :one
-SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE full_name = ?
+SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE full_name = ?1
 `
 
 func (q *Queries) GetAccountByFullName(ctx context.Context, fullName string) (Account, error) {
@@ -110,7 +110,7 @@ func (q *Queries) GetAccountByFullName(ctx context.Context, fullName string) (Ac
 }
 
 const getAccountsByIds = `-- name: GetAccountsByIds :many
-SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE id in (/*SLICE:ids*/?)
+SELECT id, name, full_name, parent_id, account_type, created_at, updated_at FROM accounts WHERE id in (/*SLICE:ids*/?) ORDER BY full_name
 `
 
 func (q *Queries) GetAccountsByIds(ctx context.Context, ids []int64) ([]Account, error) {
@@ -226,38 +226,6 @@ func (q *Queries) GetDescendantAccounts(ctx context.Context, prefix sql.NullStri
 	return items, nil
 }
 
-const getRootAncestor = `-- name: GetRootAncestor :one
-WITH RECURSIVE ancestors AS (
-    SELECT accounts.id, accounts.name, accounts.full_name, accounts.parent_id, accounts.account_type
-    FROM accounts WHERE accounts.id = ?
-    UNION ALL
-    SELECT a.id, a.name, a.full_name, a.parent_id, a.account_type
-    FROM accounts a JOIN ancestors anc ON a.id = anc.parent_id
-)
-SELECT ancestors.id, ancestors.name, ancestors.full_name, ancestors.parent_id, ancestors.account_type FROM ancestors WHERE ancestors.parent_id IS NULL
-`
-
-type GetRootAncestorRow struct {
-	ID          int64          `json:"id"`
-	Name        string         `json:"name"`
-	FullName    string         `json:"full_name"`
-	ParentID    sql.NullInt64  `json:"parent_id"`
-	AccountType sql.NullString `json:"account_type"`
-}
-
-func (q *Queries) GetRootAncestor(ctx context.Context, id int64) (GetRootAncestorRow, error) {
-	row := q.db.QueryRowContext(ctx, getRootAncestor, id)
-	var i GetRootAncestorRow
-	err := row.Scan(
-		&i.ID,
-		&i.Name,
-		&i.FullName,
-		&i.ParentID,
-		&i.AccountType,
-	)
-	return i, err
-}
-
 const hasPostingsForAccount = `-- name: HasPostingsForAccount :one
 SELECT EXISTS(SELECT 1 FROM postings WHERE account_id = ?) AS has_postings
 `
@@ -322,16 +290,31 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]A
 
 const updateAccount = `-- name: UpdateAccount :one
 UPDATE accounts
-SET name = ?, full_name = ?, parent_id = ?, account_type = ?,
-    updated_at = ?
-WHERE id = ?
+SET
+  name = COALESCE(?1, accounts.name),
+  full_name = CASE
+    WHEN ?2 IS NOT NULL OR ?1 IS NOT NULL THEN
+      COALESCE((SELECT b.full_name FROM accounts b
+        WHERE b.id = COALESCE(?2, accounts.parent_id)), '')
+      || ':' ||
+      COALESCE (?1, accounts.name)
+    ELSE accounts.full_name
+  END,
+  parent_id = COALESCE(?2, accounts.parent_id),
+  account_type = CASE
+    WHEN ?2 IS NOT NULL THEN
+      (SELECT b.account_type FROM accounts b
+        WHERE b.id = ?2)
+    ELSE COALESCE(?3, accounts.account_type)
+  END,
+  updated_at = ?4
+WHERE accounts.id = ?5
 RETURNING id, name, full_name, parent_id, account_type, created_at, updated_at
 `
 
 type UpdateAccountParams struct {
-	Name        string         `json:"name"`
-	FullName    string         `json:"full_name"`
-	ParentID    sql.NullInt64  `json:"parent_id"`
+	Name        sql.NullString `json:"name"`
+	ParentID    interface{}    `json:"parent_id"`
 	AccountType sql.NullString `json:"account_type"`
 	UpdatedAt   string         `json:"updated_at"`
 	ID          int64          `json:"id"`
@@ -340,7 +323,6 @@ type UpdateAccountParams struct {
 func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) (Account, error) {
 	row := q.db.QueryRowContext(ctx, updateAccount,
 		arg.Name,
-		arg.FullName,
 		arg.ParentID,
 		arg.AccountType,
 		arg.UpdatedAt,
@@ -357,4 +339,23 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) (A
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const updateDescendantFullNames = `-- name: UpdateDescendantFullNames :exec
+UPDATE accounts
+SET
+  full_name = ?1 || substr(full_name, length(?2) + 1),
+  updated_at = ?3
+WHERE full_name LIKE ?2 || ':%'
+`
+
+type UpdateDescendantFullNamesParams struct {
+	NewPrefix string      `json:"new_prefix"`
+	OldPrefix interface{} `json:"old_prefix"`
+	UpdatedAt string      `json:"updated_at"`
+}
+
+func (q *Queries) UpdateDescendantFullNames(ctx context.Context, arg UpdateDescendantFullNamesParams) error {
+	_, err := q.db.ExecContext(ctx, updateDescendantFullNames, arg.NewPrefix, arg.OldPrefix, arg.UpdatedAt)
+	return err
 }

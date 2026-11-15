@@ -7,144 +7,261 @@ import (
 	"github.com/crispy/backend/internal/testutil"
 )
 
-func TestCreateAccount_RootAccount(t *testing.T) {
+// initializes AccountService
+func accountServiceInit(t *testing.T) *AccountService {
+	t.Helper()
 	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	return NewAccountService(db)
+}
 
+// creates root with given name and type
+func createRoot(t *testing.T, svc *AccountService, name, acctType string) *model.Account {
 	acct, err := svc.CreateAccount("Assets", nil, "asset")
+	if err != nil {
+		t.Fatalf("unexpected error creating root: %v", err)
+	}
+	return acct
+}
+
+// compares a with expected, if the fields of expected are:
+// Name: non-""
+// FullName: non-""
+// ParentID: non-nil
+// AccountType: non-""
+// ID: != -1
+func evaluateAccount(t *testing.T, a *model.Account, expected *model.Account) {
+	t.Helper()
+
+	if expected.Name != "" && a.Name != expected.Name {
+		t.Errorf("expected Name '%q', got %q", expected.Name, a.Name)
+	}
+	if expected.FullName != "" && a.FullName != expected.FullName {
+		t.Errorf("expected FullName '%q', got %q", expected.FullName, a.FullName)
+	}
+	if expected.ParentID != nil && (a.ParentID == nil || *a.ParentID != *expected.ParentID) {
+		t.Errorf("expected parent_id '%v', got %v", expected.ParentID, a.ParentID)
+	}
+	if expected.AccountType != "" && a.AccountType != expected.AccountType {
+		t.Errorf("expected account_type '%q', got %q", expected.AccountType, a.AccountType)
+	}
+	if expected.ID != -1 && a.ID != expected.ID {
+		t.Error("expected ID '%v', go %v", expected.ID, a.ID)
+	}
+}
+
+func expectNoError(t *testing.T, err error) {
+	t.Helper()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if acct.Name != "Assets" {
-		t.Errorf("expected name 'Assets', got %q", acct.Name)
-	}
-	if acct.FullName != "Assets" {
-		t.Errorf("expected full_name 'Assets', got %q", acct.FullName)
-	}
-	if acct.AccountType != "asset" {
-		t.Errorf("expected account_type 'asset', got %q", acct.AccountType)
-	}
+}
+
+// CreateAccount
+func TestCreateAccount_RootAccount(t *testing.T) {
+	svc := accountServiceInit(t)
+	acct := createRoot(t, svc, "Assets", "asset")
+
+	evaluateAccount(t, acct, &model.Account{
+		Name:        "Assets",
+		FullName:    "Assets",
+		AccountType: "asset",
+	})
 	if acct.ParentID != nil {
 		t.Errorf("expected nil parent_id, got %v", acct.ParentID)
-	}
-	if acct.ID == 0 {
-		t.Error("expected non-zero ID")
 	}
 }
 
 func TestCreateAccount_ChildAccount(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
-	parent, err := svc.CreateAccount("Assets", nil, "asset")
-	if err != nil {
-		t.Fatalf("unexpected error creating parent: %v", err)
-	}
+	parent := createRoot(t, svc, "Assets", "asset")
 
 	child, err := svc.CreateAccount("Checking", &parent.ID, "")
 	if err != nil {
 		t.Fatalf("unexpected error creating child: %v", err)
 	}
-	if child.FullName != "Assets:Checking" {
-		t.Errorf("expected full_name 'Assets:Checking', got %q", child.FullName)
-	}
-	if child.ParentID == nil || *child.ParentID != parent.ID {
-		t.Errorf("expected parent_id %d, got %v", parent.ID, child.ParentID)
-	}
-	if child.AccountType != parent.AccountType {
-		t.Errorf("expected child account_type %q to match parent %q", child.AccountType, parent.AccountType)
-	}
+	evaluateAccount(t, child, &model.Account{
+		Name:        "Checking",
+		FullName:    "Assets:Checking",
+		ParentID:    &parent.ID,
+		AccountType: parent.AccountType,
+	})
 }
 
 func TestCreateAccount_DeepHierarchy(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
+	root := createRoot(t, svc, "Expenses", "expense")
 
-	root, _ := svc.CreateAccount("Expenses", nil, "expense")
-	mid, _ := svc.CreateAccount("Shopping", &root.ID, "")
+	mid, err := svc.CreateAccount("Shopping", &root.ID, "")
+	expectNoError(t, err)
+
 	leaf, err := svc.CreateAccount("Online", &mid.ID, "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	expectNoError(t, err)
+
+	evaluateAccount(t, leaf, &model.Account{
+		Name:        "Online",
+		FullName:    "Expenses:Shopping:Online",
+		ParentID:    mid.ParentID,
+		AccountType: mid.AccountType,
+	})
 	if leaf.FullName != "Expenses:Shopping:Online" {
 		t.Errorf("expected full_name 'Expenses:Shopping:Online', got %q", leaf.FullName)
 	}
 }
 
-func TestCreateAccount_NameContainsSeparatorRejected(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+func TestCreateAccount_RejectInvalid(t *testing.T) {
+	svc := accountServiceInit(t)
 
-	_, err := svc.CreateAccount("Bad:Name", nil, "asset")
-	if err == nil {
-		t.Fatal("expected validation error for name containing ':'")
+	checkErrorType := func(err error) {
+		appErr, ok := err.(*model.AppError)
+		if !ok {
+			t.Fatalf("expected *model.AppError, got %T", err)
+		}
+		if appErr.Code != 400 {
+			t.Errorf("expected error code 400, got %d", appErr.Code)
+		}
 	}
-	appErr, ok := err.(*model.AppError)
-	if !ok {
-		t.Fatalf("expected *model.AppError, got %T", err)
+
+	t.Run("separator in name", func(t *testing.T) {
+		_, err := svc.CreateAccount("Bad:Name", nil, "asset")
+		if err == nil {
+			t.Fatal("expected validation error for name containing ':'")
+		}
+		checkErrorType(err)
+	})
+
+	t.Run("empty name", func(t *testing.T) {
+		_, err := svc.CreateAccount("", nil, "asset")
+		if err == nil {
+			t.Fatal("expected validation error for empty name")
+		}
+		checkErrorType(err)
+	})
+
+	t.Run("invalid type", func(t *testing.T) {
+		_, err := svc.CreateAccount("Test", nil, "bogus")
+		if err == nil {
+			t.Fatal("expected validation error for invalid account type")
+		}
+		checkErrorType(err)
+	})
+
+	t.Run("root missing type", func(t *testing.T) {
+		_, err := svc.CreateAccount("Assets", nil, "")
+		if err == nil {
+			t.Fatal("expected validation error: root accounts must have a type")
+		}
+		checkErrorType(err)
+	})
+
+	t.Run("child has type", func(t *testing.T) {
+		root := createRoot(t, svc, "Assets", "asset")
+		child, err := svc.CreateAccount("Child", &root.ID, "expense")
+		if err == nil && child.AccountType == "expense" {
+			t.Fatal("expected account type to be inherited from parent")
+		}
+	})
+}
+
+// CreateAccountByPath
+func TestCreateAccountByPath_MultiSegment(t *testing.T) {
+	svc := accountServiceInit(t)
+
+	createRoot(t, svc, "Expenses", "expense")
+
+	acct, err := svc.CreateAccountByPath("Expenses:Food:Restaurants")
+	expectNoError(t, err)
+	evaluateAccount(t, acct, &model.Account{
+		Name:        "Restaurant",
+		FullName:    "Expenses:Food:Restaurants",
+		AccountType: "expense",
+	})
+
+	// Verify intermediate account also have the type set
+	results, err := svc.SearchAccounts("Expenses:Food")
+	expectNoError(t, err)
+	byFullName := make(map[string]string)
+	for _, a := range results {
+		byFullName[a.FullName] = a.AccountType
 	}
-	if appErr.Code != 400 {
-		t.Errorf("expected error code 400, got %d", appErr.Code)
+	for _, fullName := range []string{"Expenses:Food", "Expenses:Food:Restaurants"} {
+		if byFullName[fullName] != "expense" {
+			t.Errorf("expected account_type 'expense' for %q, got %q", fullName, byFullName[fullName])
+		}
 	}
 }
 
-func TestCreateAccount_EmptyNameRejected(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+func TestCreateAccountByPath_PartialExists(t *testing.T) {
+	svc := accountServiceInit(t)
 
-	_, err := svc.CreateAccount("", nil, "asset")
-	if err == nil {
-		t.Fatal("expected validation error for empty name")
-	}
+	// Pre-create root
+	root := createRoot(t, svc, "Expenses", "expense")
+	svc.CreateAccount("Expenses:Food", &root.ID, "")
+
+	acct, err := svc.CreateAccountByPath("Expenses:Food:Restaurants")
+	expectNoError(t, err)
+	evaluateAccount(t, acct, &model.Account{
+		FullName:    "Expenses:Food:Restaurants",
+		AccountType: "expense",
+	})
 }
 
-func TestCreateAccount_InvalidTypeRejected(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+func TestCreateAccountByPath_RejectInvalid(t *testing.T) {
+	svc := accountServiceInit(t)
 
-	_, err := svc.CreateAccount("Test", nil, "bogus")
-	if err == nil {
-		t.Fatal("expected validation error for invalid account type")
-	}
+	t.Run("root", func(t *testing.T) {
+		_, err := svc.CreateAccountByPath("Groceries")
+		if err == nil {
+			t.Fatal("expected error for root account")
+		}
+	})
+
+	t.Run("empty segment", func(t *testing.T) {
+		_, err := svc.CreateAccountByPath("Expenses::Food")
+		if err == nil {
+			t.Fatal("expected error for empty segment")
+		}
+	})
+
+	t.Run("empty end segment", func(t *testing.T) {
+		_, err := svc.CreateAccountByPath("Expenses:Food:")
+		if err == nil {
+			t.Fatal("expected error for empty segment")
+		}
+	})
+
+	t.Run("empty name", func(t *testing.T) {
+		_, err := svc.CreateAccountByPath("")
+		if err == nil {
+			t.Fatal("expected error for empty name")
+		}
+	})
 }
 
-func TestCreateAccount_RootRequiresType(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+func TestCreateAccountByPath_AlreadyExists(t *testing.T) {
+	svc := accountServiceInit(t)
 
-	_, err := svc.CreateAccount("Assets", nil, "")
-	if err == nil {
-		t.Fatal("expected validation error: root accounts must have a type")
-	}
+	root := createRoot(t, svc, "Assets", "asset")
+	acct, err := svc.CreateAccount("Checking", &root.ID, "")
+	expectNoError(t, err)
+
+	newAcct, err := svc.CreateAccountByPath("Assets:Checking")
+	expectNoError(t, err)
+	evaluateAccount(t, newAcct, acct)
 }
 
-func TestCreateAccount_TypeAutoSuggestion(t *testing.T) {
-	suggested := model.SuggestAccountType("Expenses")
-	if suggested != model.AccountTypeExpense {
-		t.Errorf("expected suggestion 'expense' for 'Expenses', got %q", suggested)
-	}
-}
-
+// GetAccount
 func TestGetAccount(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
-	created, _ := svc.CreateAccount("Assets", nil, "asset")
+	created := createRoot(t, svc, "Assets", "asset")
 	got, err := svc.GetAccount(created.ID)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.ID != created.ID {
-		t.Errorf("expected ID %d, got %d", created.ID, got.ID)
-	}
-	if got.FullName != "Assets" {
-		t.Errorf("expected full_name 'Assets', got %q", got.FullName)
-	}
+	expectNoError(t, err)
+	evaluateAccount(t, got, created)
 }
 
 func TestGetAccount_NotFound(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
 	_, err := svc.GetAccount(9999)
 	if err == nil {
@@ -159,109 +276,190 @@ func TestGetAccount_NotFound(t *testing.T) {
 	}
 }
 
-func TestListAccounts(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+// GetAccountsByIds
+func TestGetAccountsByIds(t *testing.T) {
+	svc := accountServiceInit(t)
 
-	svc.CreateAccount("Assets", nil, "asset")
-	svc.CreateAccount("Expenses", nil, "expense")
+	asset := createRoot(t, svc, "Assets", "asset")
+	expense := createRoot(t, svc, "Expenses", "expense")
+
+	got, err := svc.GetAccountsByIds([]int64{asset.ID, expense.ID})
+	expectNoError(t, err)
+	evaluateAccount(t, got[0], asset)
+	evaluateAccount(t, got[1], expense)
+}
+
+func TestGetAccountsByIds_NotFound(t *testing.T) {
+	svc := accountServiceInit(t)
+
+	asset := createRoot(t, svc, "Assets", "asset")
+	got, err := svc.GetAccountsByIds([]int64{asset.ID, 9999})
+	if got != nil {
+		t.Fatal("expected nothing to be returned")
+	}
+	if err == nil {
+		t.Fatal("expected not found error")
+	}
+	appErr, ok := err.(*model.AppError)
+	if !ok {
+		t.Fatalf("expected *model.AppError, got %T", err)
+	}
+	if appErr.Code != 404 {
+		t.Errorf("expected error code 404, got %d", appErr.Code)
+	}
+}
+
+// ListAccounts
+func TestListAccounts(t *testing.T) {
+	svc := accountServiceInit(t)
+
+	assets := createRoot(t, svc, "Assets", "asset")
+	expenses := createRoot(t, svc, "Expenses", "expense")
 
 	result, err := svc.ListAccounts("", "", model.Pagination{Page: 1, PageSize: 10})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	expectNoError(t, err)
 	if result.Total != 2 {
 		t.Errorf("expected 2 accounts, got %d", result.Total)
 	}
 	if len(result.Items) != 2 {
 		t.Errorf("expected 2 items, got %d", len(result.Items))
 	}
+	evaluateAccount(t, &result.Items[0], assets)
+	evaluateAccount(t, &result.Items[1], expenses)
+}
+
+func TestListAccountsPagination(t *testing.T) {
+	svc := accountServiceInit(t)
+
+	createRoot(t, svc, "Assets", "asset")
+	createRoot(t, svc, "Expenses", "expense")
+
+	paths := []string{
+		"Assets:A:Child1",
+		"Assets:A:Child2",
+		"Assets:B:Child3",
+		"Assets:B:Child4",
+		"Assets:B:Child5",
+		"Expenses:C:Child6",
+		"Expenses:C:Child7",
+		"Expenses:C:Child8",
+		"Expenses:C:Child9",
+		"Expenses:D:Child10",
+	}
+
+	for _, p := range paths {
+		_, err := svc.CreateAccountByPath(p)
+		expectNoError(t, err)
+	}
+
+	pageSize := 10
+	result, err := svc.ListAccounts("", "", model.Pagination{Page: 1, PageSize: pageSize})
+	expectNoError(t, err)
+	if result.Total != 16 {
+		t.Errorf("expected 16 accounts, got %d", result.Total)
+	}
+	if result.TotalPages != 2 {
+		t.Errorf("expected 2 pages, got %d", result.TotalPages)
+	}
+	if len(result.Items) != pageSize {
+		t.Errorf("expected 10 items in page, got %d", len(result.Items))
+	}
 }
 
 func TestListAccounts_FilterByType(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
-	svc.CreateAccount("Assets", nil, "asset")
-	svc.CreateAccount("Expenses", nil, "expense")
+	assets := createRoot(t, svc, "Assets", "asset")
+	createRoot(t, svc, "Expenses", "expense")
 
 	result, err := svc.ListAccounts("", "asset", model.Pagination{Page: 1, PageSize: 10})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	expectNoError(t, err)
 	if result.Total != 1 {
 		t.Errorf("expected 1 account, got %d", result.Total)
 	}
-	if result.Items[0].Name != "Assets" {
-		t.Errorf("expected 'Assets', got %q", result.Items[0].Name)
-	}
+	evaluateAccount(t, &result.Items[0], assets)
 }
 
 func TestListAccounts_FilterByName(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
-	svc.CreateAccount("Assets", nil, "asset")
-	svc.CreateAccount("Expenses", nil, "expense")
+	assets := createRoot(t, svc, "Assets", "asset")
+	createRoot(t, svc, "Expenses", "expense")
 
 	result, err := svc.ListAccounts("asset", "", model.Pagination{Page: 1, PageSize: 10})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	expectNoError(t, err)
 	if result.Total != 1 {
 		t.Errorf("expected 1 account, got %d", result.Total)
 	}
+	evaluateAccount(t, &result.Items[0], assets)
 }
 
+// UpdateAccount
 func TestUpdateAccount_Rename(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
-	root, _ := svc.CreateAccount("Assets", nil, "asset")
-	child, _ := svc.CreateAccount("Checking", &root.ID, "")
+	root := createRoot(t, svc, "Assets", "asset")
+	child, err := svc.CreateAccount("Checking", &root.ID, "")
+	expectNoError(t, err)
 
-	updated, err := svc.UpdateAccount(child.ID, stringPtr("Savings"), nil, "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if updated.Name != "Savings" {
-		t.Errorf("expected name 'Savings', got %q", updated.Name)
-	}
-	if updated.FullName != "Assets:Savings" {
-		t.Errorf("expected full_name 'Assets:Savings', got %q", updated.FullName)
-	}
+	updated, err := svc.UpdateAccount(child.ID, "Savings", nil, "")
+	expectNoError(t, err)
+	evaluateAccount(t, updated, &model.Account{
+		Name:        "Savings",
+		FullName:    "Assets:Savings",
+		AccountType: child.AccountType,
+		ParentID:    child.ParentID,
+	})
+}
+
+func TestUpdateAccount_MoveParent(t *testing.T) {
+	svc := accountServiceInit(t)
+
+	root := createRoot(t, svc, "Assets", "asset")
+	root2 := createRoot(t, svc, "Expenses", "expense")
+	child, err := svc.CreateAccount("Checking", &root.ID, "")
+	expectNoError(t, err)
+
+	updated, err := svc.UpdateAccount(child.ID, "", &root2.ID, "")
+	expectNoError(t, err)
+	evaluateAccount(t, updated, &model.Account{
+		Name:        child.Name,
+		FullName:    "Expenses:Checking",
+		AccountType: root2.AccountType,
+		ParentID:    &root2.ID,
+	})
 }
 
 func TestUpdateAccount_RenameUpdatesDescendants(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
-	root, _ := svc.CreateAccount("Expenses", nil, "expense")
-	mid, _ := svc.CreateAccount("Shopping", &root.ID, "")
-	svc.CreateAccount("Online", &mid.ID, "")
+	root := createRoot(t, svc, "Expenses", "expense")
+	mid, err := svc.CreateAccount("Shopping", &root.ID, "")
+	expectNoError(t, err)
+	leaf, err := svc.CreateAccount("Online", &mid.ID, "")
+	expectNoError(t, err)
 
 	// Rename the middle account
-	_, err := svc.UpdateAccount(mid.ID, stringPtr("Food"), nil, "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	_, err = svc.UpdateAccount(mid.ID, "Food", nil, "")
+	expectNoError(t, err)
 
 	// Verify the descendant's full_name was updated
-	leaf, _ := svc.GetAccount(3) // Online is id 3
-	if leaf.FullName != "Expenses:Food:Online" {
-		t.Errorf("expected descendant full_name 'Expenses:Food:Online', got %q", leaf.FullName)
-	}
+	gotLeaf, _ := svc.GetAccount(leaf.ID)
+	evaluateAccount(t, gotLeaf, &model.Account{
+		Name:        leaf.Name,
+		FullName:    "Expenses:Food:Online",
+		AccountType: leaf.AccountType,
+		ParentID:    leaf.ParentID,
+	})
 }
 
+// DeleteAccount
 func TestDeleteAccount_Success(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
-	acct, _ := svc.CreateAccount("Temporary", nil, "asset")
+	acct := createRoot(t, svc, "Temp", "asset")
 	err := svc.DeleteAccount(acct.ID)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	expectNoError(t, err)
 
 	_, err = svc.GetAccount(acct.ID)
 	if err == nil {
@@ -270,10 +468,9 @@ func TestDeleteAccount_Success(t *testing.T) {
 }
 
 func TestDeleteAccount_RejectsIfHasChildren(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	svc := accountServiceInit(t)
 
-	parent, _ := svc.CreateAccount("Assets", nil, "asset")
+	parent := createRoot(t, svc, "Assets", "asset")
 	svc.CreateAccount("Checking", &parent.ID, "")
 
 	err := svc.DeleteAccount(parent.ID)
@@ -293,15 +490,15 @@ func TestDeleteAccount_RejectsIfHasPostings(t *testing.T) {
 	db := testutil.NewTestDB(t)
 	svc := NewAccountService(db)
 
-	acctA, _ := svc.CreateAccount("Assets", nil, "asset")
-	acctB, _ := svc.CreateAccount("Expenses", nil, "expense")
+	acctA := createRoot(t, svc, "Assets", "asset")
+	acctB := createRoot(t, svc, "Expenses", "expense")
 
 	// Create a transaction with postings referencing the account
 	txSvc := NewTransactionService(db, nil)
 	_, err := txSvc.CreateTransaction("2026-01-01", "Test", "posted", []PostingInput{
 		{AccountID: acctA.ID, Currency: "USD", Amount: "100.00"},
 		{AccountID: acctB.ID, Currency: "USD", Amount: "-100.00"},
-	}, nil)
+	}, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error creating transaction: %v", err)
 	}
@@ -312,151 +509,51 @@ func TestDeleteAccount_RejectsIfHasPostings(t *testing.T) {
 	}
 }
 
-func stringPtr(s string) *string {
-	return &s
-}
+// SearchAccounts
+func TestSearchAccounts(t *testing.T) {
+	svc := accountServiceInit(t)
 
-// --- Tests for CreateAccountByPath ---
+	createRoot(t, svc, "Assets", "asset")
 
-func TestCreateAccountByPath_SingleSegmentSuggested(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
-
-	acct, err := svc.CreateAccountByPath("Expenses", "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	paths := []string{
+		"Assets:Mid:NewPath",
+		"Assets:Mid:Other",
+		"Assets:Path:Child",
+		"Assets:Path:Other",
 	}
-	if acct.FullName != "Expenses" {
-		t.Errorf("expected full_name 'Expenses', got %q", acct.FullName)
-	}
-	if acct.AccountType != "expense" {
-		t.Errorf("expected type 'expense', got %q", acct.AccountType)
-	}
-}
-
-func TestCreateAccountByPath_SingleSegmentNoSuggestion(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
-
-	// "Groceries" has no suggestion and no type provided — should fail
-	_, err := svc.CreateAccountByPath("Groceries", "")
-	if err == nil {
-		t.Fatal("expected error for root with no type suggestion")
+	acctList := make([]*model.Account, 4)
+	for i, p := range paths {
+		acct, err := svc.CreateAccountByPath(p)
+		expectNoError(t, err)
+		acctList[i] = acct
 	}
 
-	// Providing a type should work
-	acct, err := svc.CreateAccountByPath("Groceries", "expense")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if acct.AccountType != "expense" {
-		t.Errorf("expected type 'expense', got %q", acct.AccountType)
-	}
-}
-
-func TestCreateAccountByPath_MultiSegment(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
-
-	acct, err := svc.CreateAccountByPath("Expenses:Food:Restaurants", "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if acct.FullName != "Expenses:Food:Restaurants" {
-		t.Errorf("expected 'Expenses:Food:Restaurants', got %q", acct.FullName)
-	}
-	if acct.Name != "Restaurants" {
-		t.Errorf("expected name 'Restaurants', got %q", acct.Name)
-	}
-
-	if acct.AccountType != "expense" {
-		t.Errorf("expected leaf account_type 'expense', got %q", acct.AccountType)
-	}
-
-	// Verify all intermediate accounts also have the type set
-	results, _ := svc.SearchAccounts("Expenses")
-	byFullName := make(map[string]string)
-	for _, a := range results {
-		byFullName[a.FullName] = a.AccountType
-	}
-	for _, fullName := range []string{"Expenses", "Expenses:Food", "Expenses:Food:Restaurants"} {
-		if byFullName[fullName] != "expense" {
-			t.Errorf("expected account_type 'expense' for %q, got %q", fullName, byFullName[fullName])
+	t.Run("all", func(t *testing.T) {
+		found, err := svc.SearchAccounts("Assets")
+		expectNoError(t, err)
+		if len(found) != 5 {
+			t.Errorf("expected 5 results, got %d", len(found))
 		}
-	}
-}
+	})
 
-func TestCreateAccountByPath_PartialExists(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
+	t.Run("path", func(t *testing.T) {
+		found, err := svc.SearchAccounts("Path")
+		expectNoError(t, err)
+		if len(found) != 3 {
+			t.Errorf("expected 3 results, got %d", len(found))
+		}
+		evaluateAccount(t, &found[0], acctList[0])
+		evaluateAccount(t, &found[1], acctList[2])
+		evaluateAccount(t, &found[2], acctList[3])
+	})
 
-	// Pre-create root
-	svc.CreateAccount("Expenses", nil, "expense")
-
-	acct, err := svc.CreateAccountByPath("Expenses:Food", "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if acct.FullName != "Expenses:Food" {
-		t.Errorf("expected 'Expenses:Food', got %q", acct.FullName)
-	}
-	if acct.AccountType != "expense" {
-		t.Errorf("expected account_type 'expense', got %q", acct.AccountType)
-	}
-}
-
-func TestCreateAccountByPath_EmptySegmentRejected(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
-
-	_, err := svc.CreateAccountByPath("Expenses::Food", "")
-	if err == nil {
-		t.Fatal("expected error for empty segment")
-	}
-}
-
-func TestCreateAccountByPath_EmptyNameRejected(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
-
-	_, err := svc.CreateAccountByPath("", "")
-	if err == nil {
-		t.Fatal("expected error for empty name")
-	}
-}
-
-func TestCreateAccountByPath_SuggestionOverridesFallback(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
-
-	// "Assets" should be suggested as "asset" even when fallback is "expense"
-	acct, err := svc.CreateAccountByPath("Assets", "expense")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if acct.AccountType != "asset" {
-		t.Errorf("expected suggestion 'asset' to override fallback 'expense', got %q", acct.AccountType)
-	}
-}
-
-func TestCreateAccountByPath_AlreadyExists(t *testing.T) {
-	db := testutil.NewTestDB(t)
-	svc := NewAccountService(db)
-
-	// Create it first
-	svc.CreateAccount("Expenses", nil, "expense")
-
-	// CreateAccountByPath on an existing single-segment path should return it
-	// Actually, since it calls CreateAccount which will fail on duplicate, let's verify
-	// the multi-segment case: path fully exists → returns the leaf
-	root, _ := svc.CreateAccount("Assets", nil, "asset")
-	svc.CreateAccount("Checking", &root.ID, "")
-
-	acct, err := svc.CreateAccountByPath("Assets:Checking", "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if acct.FullName != "Assets:Checking" {
-		t.Errorf("expected 'Assets:Checking', got %q", acct.FullName)
-	}
+	t.Run("other", func(t *testing.T) {
+		found, err := svc.SearchAccounts("Other")
+		expectNoError(t, err)
+		if len(found) != 2 {
+			t.Errorf("expected 2 results, got %d", len(found))
+		}
+		evaluateAccount(t, &found[0], acctList[1])
+		evaluateAccount(t, &found[1], acctList[3])
+	})
 }

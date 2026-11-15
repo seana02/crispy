@@ -24,6 +24,45 @@ func NewAccountService(db *sql.DB) *AccountService {
 	}
 }
 
+// updateDescendantFullNames updates full_name for all descendants when an ancestor is renamed.
+func (s *AccountService) updateDescendantFullNames(oldPrefix, newPrefix string) error {
+	err := s.queries.UpdateDescendantFullNames(ctx(), generated.UpdateDescendantFullNamesParams{
+		OldPrefix: oldPrefix,
+		NewPrefix: newPrefix,
+		UpdatedAt: time.Now().Format(time.RFC3339),
+	})
+	if err != nil {
+		return model.NewInternalError("failed to update descendant full_names: " + err.Error())
+	}
+	return nil
+}
+
+func validateAccountName(name string) error {
+	if name == "" {
+		return model.NewValidationError("account name must not be empty")
+	}
+	if strings.Contains(name, ":") {
+		return model.NewValidationError("account name must not contain ':'")
+	}
+	return nil
+}
+
+func toModelAccount(row generated.Account) *model.Account {
+	var parentID *int64
+	if row.ParentID.Valid {
+		parentID = &row.ParentID.Int64
+	}
+	return &model.Account{
+		ID:          row.ID,
+		Name:        row.Name,
+		FullName:    row.FullName,
+		ParentID:    parentID,
+		AccountType: row.AccountType.String,
+		CreatedAt:   row.CreatedAt,
+		UpdatedAt:   row.UpdatedAt,
+	}
+}
+
 // CreateAccount creates a new account.
 func (s *AccountService) CreateAccount(name string, parentID *int64, accountType string) (*model.Account, error) {
 	if err := validateAccountName(name); err != nil {
@@ -40,10 +79,7 @@ func (s *AccountService) CreateAccount(name string, parentID *int64, accountType
 		// Fetch parent to build full_name
 		parent, err := s.queries.GetAccount(ctx(), *parentID)
 		if err != nil {
-			if err == sql.ErrNoRows {
-				return nil, model.NewNotFoundError("account", *parentID)
-			}
-			return nil, model.NewInternalError("failed to fetch parent account: " + err.Error())
+			return nil, getError(err, "parent account", *parentID)
 		}
 		fullName = parent.FullName + ":" + name
 
@@ -80,10 +116,10 @@ func (s *AccountService) CreateAccount(name string, parentID *int64, accountType
 }
 
 // CreateAccountByPath creates an account from a full ":" separated path like
-// "Expenses:Food:Restaurants". It creates any missing intermediate accounts.
-// accountType is used only if the root-level account must be created; it is
-// auto-suggested from the root segment name if empty.
-func (s *AccountService) CreateAccountByPath(fullName string, accountType string) (*model.Account, error) {
+// "Expenses:Food:Restaurants". It creates any missing intermediate accounts,
+// inheriting account type from the parent.
+// Root accounts must be created explicitly through CreateAccount instead of this
+func (s *AccountService) CreateAccountByPath(fullName string) (*model.Account, error) {
 	if fullName == "" {
 		return nil, model.NewValidationError("account name must not be empty")
 	}
@@ -97,20 +133,15 @@ func (s *AccountService) CreateAccountByPath(fullName string, accountType string
 
 	// If there's only one segment, this is a root account.
 	if len(segments) == 1 {
-		// Prefer suggestion over provided type, fall back to provided type.
-		suggested := string(model.SuggestAccountType(segments[0]))
-		if suggested != "" {
-			accountType = suggested
-		} else if accountType == "" {
-			return nil, model.NewValidationError("root accounts must have an account_type")
-		}
-		return s.CreateAccount(segments[0], nil, accountType)
+		// force manual creation
+		return nil, model.NewValidationError("root accounts must be created manually")
 	}
 
 	// Walk the hierarchy, creating missing segments.
-	var parentID *int64
+	var parentID int64
 	var currentFullName string
 	var leaf *model.Account
+	var accountType string
 
 	for depth, seg := range segments {
 		if depth == 0 {
@@ -121,39 +152,28 @@ func (s *AccountService) CreateAccountByPath(fullName string, accountType string
 
 		// Check if this level already exists
 		existing, err := s.queries.GetAccountByFullName(ctx(), currentFullName)
-		if err == nil {
-			if existing.FullName == currentFullName {
-				id := existing.ID
-				parentID = &id
-				leaf = toModelAccount(existing)
-				goto nextSegment
+		if err == nil && existing.FullName == currentFullName {
+			id := existing.ID
+			parentID = id
+			leaf = toModelAccount(existing)
+			acctType := existing.AccountType
+			if acctType.Valid {
+				accountType = existing.AccountType.String
+			} else {
+				return nil, model.NewValidationError("could not determine account type for root '" + seg)
 			}
+			continue
 		}
 
 		// Doesn't exist — create it.
-		{
-			segAccountType := ""
-			if parentID == nil {
-				// Root segment needs a type. Prefer suggestion, fall back to provided default.
-				suggested := string(model.SuggestAccountType(seg))
-				if suggested != "" {
-					segAccountType = suggested
-				} else if accountType != "" {
-					segAccountType = accountType
-				} else {
-					return nil, model.NewValidationError("could not determine account type for root '" + seg + "'; specify account_type")
-				}
-			}
-			newAcct, err := s.CreateAccount(seg, parentID, segAccountType)
-			if err != nil {
-				return nil, model.NewValidationError("could not create account '" + currentFullName + "': " + err.Error())
-			}
-			id := newAcct.ID
-			parentID = &id
-			leaf = newAcct
+		newAcct, err := s.CreateAccount(seg, &parentID, accountType)
+		if err != nil {
+			return nil, model.NewValidationError("could not create account '" + currentFullName + "': " + err.Error())
 		}
+		id := newAcct.ID
+		parentID = id
+		leaf = newAcct
 
-	nextSegment:
 	}
 
 	return leaf, nil
@@ -163,10 +183,7 @@ func (s *AccountService) CreateAccountByPath(fullName string, accountType string
 func (s *AccountService) GetAccount(id int64) (*model.Account, error) {
 	row, err := s.queries.GetAccount(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("account", id)
-		}
-		return nil, model.NewInternalError("failed to get account: " + err.Error())
+		return nil, getError(err, "account", id)
 	}
 	return toModelAccount(row), nil
 }
@@ -175,10 +192,7 @@ func (s *AccountService) GetAccount(id int64) (*model.Account, error) {
 func (s *AccountService) GetAccountsByIds(ids []int64) ([]*model.Account, error) {
 	row, err := s.queries.GetAccountsByIds(ctx(), ids)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("accounts", ids)
-		}
-		return nil, model.NewInternalError("failed to get accounts: " + err.Error())
+		return nil, getError(err, "accounts", ids)
 	}
 	var output []*model.Account
 	for _, r := range row {
@@ -193,10 +207,7 @@ func (s *AccountService) ListAccounts(nameFilter, typeFilter string, pg model.Pa
 	offset := int64((pg.Page - 1) * pg.PageSize)
 	limit := int64(pg.PageSize)
 
-	var name string
-	if nameFilter != "" {
-		name = "%" + name + "%"
-	}
+	nameFilter = likePattern(nameFilter)
 
 	rows, err := s.queries.ListAccounts(ctx(), generated.ListAccountsParams{
 		NamePattern: nullStr(nameFilter),
@@ -235,57 +246,18 @@ func (s *AccountService) ListAccounts(nameFilter, typeFilter string, pg model.Pa
 }
 
 // UpdateAccount updates an account's name, parent, and/or type.
-func (s *AccountService) UpdateAccount(id int64, name *string, parentID **int64, accountType string) (*model.Account, error) {
+func (s *AccountService) UpdateAccount(id int64, name string, parentID *int64, accountType string) (*model.Account, error) {
 	existing, err := s.queries.GetAccount(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("account", id)
-		}
-		return nil, model.NewInternalError("failed to get account: " + err.Error())
+		return nil, getError(err, "account", id)
 	}
-
-	newName := existing.Name
-	if name != nil {
-		if err := validateAccountName(*name); err != nil {
-			return nil, err
-		}
-		newName = *name
+	if accountType != "" && !existing.ParentID.Valid {
+		return nil, model.NewValidationError("cannot update account type of child accounts")
 	}
-
-	newParentID := existing.ParentID
-	if parentID != nil {
-		if *parentID != nil {
-			newParentID = sql.NullInt64{Int64: **parentID, Valid: true}
-		} else {
-			newParentID = sql.NullInt64{}
-		}
-	}
-
-	newAccountType := existing.AccountType
-	if accountType != "" {
-		if !model.ValidAccountType(accountType) {
-			return nil, model.NewValidationError("invalid account_type: " + accountType)
-		}
-		newAccountType = sql.NullString{String: accountType, Valid: true}
-	}
-
-	// Compute new full_name
-	var newFullName string
-	if newParentID.Valid {
-		parent, err := s.queries.GetAccount(ctx(), newParentID.Int64)
-		if err != nil {
-			return nil, model.NewInternalError("failed to get parent: " + err.Error())
-		}
-		newFullName = parent.FullName + ":" + newName
-	} else {
-		newFullName = newName
-	}
-
 	row, err := s.queries.UpdateAccount(ctx(), generated.UpdateAccountParams{
-		Name:        newName,
-		FullName:    newFullName,
-		ParentID:    newParentID,
-		AccountType: newAccountType,
+		Name:        nullStr(name),
+		ParentID:    sql.NullInt64{Int64: *parentID, Valid: parentID != nil},
+		AccountType: nullStr(accountType),
 		UpdatedAt:   time.Now().Format(time.RFC3339),
 		ID:          id,
 	})
@@ -294,13 +266,13 @@ func (s *AccountService) UpdateAccount(id int64, name *string, parentID **int64,
 	}
 
 	// Update all descendants' full_name if the name or parent changed
-	if newFullName != existing.FullName {
-		if err := s.updateDescendantFullNames(existing.FullName, newFullName); err != nil {
+	if row.FullName != existing.FullName {
+		if err := s.updateDescendantFullNames(existing.FullName, row.FullName); err != nil {
 			return nil, err
 		}
 	}
 
-	slog.Info("account updated", "id", id, "full_name", newFullName)
+	slog.Info("account updated", "id", id, "full_name", row.FullName)
 	return toModelAccount(row), nil
 }
 
@@ -309,10 +281,7 @@ func (s *AccountService) DeleteAccount(id int64) error {
 	// First verify account exists
 	_, err := s.queries.GetAccount(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return model.NewNotFoundError("account", id)
-		}
-		return model.NewInternalError("failed to get account: " + err.Error())
+		return getError(err, "account", id)
 	}
 
 	// Check for children
@@ -341,35 +310,10 @@ func (s *AccountService) DeleteAccount(id int64) error {
 	return nil
 }
 
-// updateDescendantFullNames updates full_name for all descendants when an ancestor is renamed.
-func (s *AccountService) updateDescendantFullNames(oldPrefix, newPrefix string) error {
-	descendants, err := s.queries.GetDescendantAccounts(ctx(), nullStr(oldPrefix))
-	if err != nil {
-		return model.NewInternalError("failed to get descendants: " + err.Error())
-	}
-	for _, d := range descendants {
-		newFullName := newPrefix + strings.TrimPrefix(d.FullName, oldPrefix)
-		_, err := s.queries.UpdateAccount(ctx(), generated.UpdateAccountParams{
-			Name:        d.Name,
-			FullName:    newFullName,
-			ParentID:    d.ParentID,
-			AccountType: d.AccountType,
-			UpdatedAt:   time.Now().Format(time.RFC3339),
-			ID:          d.ID,
-		})
-		if err != nil {
-			return model.NewInternalError("failed to update descendant full_name: " + err.Error())
-		}
-	}
-	return nil
-}
-
 // SearchAccounts performs a fuzzy search on account full_names.
 func (s *AccountService) SearchAccounts(query string) ([]model.Account, error) {
-	// pattern := "%" + strings.ToLower(query) + "%"
-	pattern := "%" + query + "%"
 	rows, err := s.queries.ListAccounts(ctx(), generated.ListAccountsParams{
-		NamePattern: pattern,
+		NamePattern: likePattern(query),
 		Limit:       20,
 	})
 	if err != nil {
@@ -381,30 +325,4 @@ func (s *AccountService) SearchAccounts(query string) ([]model.Account, error) {
 		accounts[i] = *toModelAccount(r)
 	}
 	return accounts, nil
-}
-
-func validateAccountName(name string) error {
-	if name == "" {
-		return model.NewValidationError("account name must not be empty")
-	}
-	if strings.Contains(name, ":") {
-		return model.NewValidationError("account name must not contain ':'")
-	}
-	return nil
-}
-
-func toModelAccount(row generated.Account) *model.Account {
-	var parentID *int64
-	if row.ParentID.Valid {
-		parentID = &row.ParentID.Int64
-	}
-	return &model.Account{
-		ID:          row.ID,
-		Name:        row.Name,
-		FullName:    row.FullName,
-		ParentID:    parentID,
-		AccountType: row.AccountType.String,
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
-	}
 }
