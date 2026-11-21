@@ -173,7 +173,7 @@ const listTagsByKey = `-- name: ListTagsByKey :many
 SELECT t.id, t."key", t.value, COUNT(tt.transaction_id) as transaction_count
 FROM tags t
 LEFT JOIN transaction_tags tt ON tt.tag_id = t.id
-WHERE t.key LIKE ?
+WHERE t.key LIKE ? ESCAPE '\'
 GROUP BY t.id
 ORDER BY t.key ASC, t.value ASC
 LIMIT ? OFFSET ?
@@ -231,18 +231,13 @@ func (q *Queries) RemoveTransactionTags(ctx context.Context, transactionID int64
 
 const searchTags = `-- name: SearchTags :many
 SELECT id, "key", value FROM tags
-WHERE key LIKE ? OR value LIKE ?
+WHERE key LIKE ? ESCAPE '\' OR value LIKE ?
 ORDER BY key ASC, value ASC
 LIMIT 20
 `
 
-type SearchTagsParams struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
-func (q *Queries) SearchTags(ctx context.Context, arg SearchTagsParams) ([]Tag, error) {
-	rows, err := q.db.QueryContext(ctx, searchTags, arg.Key, arg.Value)
+func (q *Queries) SearchTags(ctx context.Context, key string) ([]Tag, error) {
+	rows, err := q.db.QueryContext(ctx, searchTags, key)
 	if err != nil {
 		return nil, err
 	}

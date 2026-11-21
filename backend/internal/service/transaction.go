@@ -33,6 +33,19 @@ type TransactionService struct {
 	accountSvc      *AccountService // injected after construction to resolve account names
 }
 
+// TransactionFilters holds the optional filter parameters for listing transactions.
+type TransactionFilters struct {
+	Description   string
+	DateFrom      string
+	DateTo        string
+	AccountID     *int64
+	AccountPrefix string
+	TagKey        string
+	TagValue      string
+	Status        string
+	Currency      string // filter by currency denomination
+}
+
 // NewTransactionService creates a new TransactionService.
 func NewTransactionService(db *sql.DB, exchangeRateSvc *ExchangeRateService) *TransactionService {
 	return &TransactionService{
@@ -47,11 +60,88 @@ func (s *TransactionService) SetAccountService(accountSvc *AccountService) {
 	s.accountSvc = accountSvc
 }
 
+func validateTransaction(date, description, status string, postings []PostingInput) error {
+	if date == "" {
+		return model.NewValidationError("date is required")
+	}
+	if !model.ValidStatus(status) {
+		return model.NewValidationError("invalid status: " + status)
+	}
+	if len(postings) < 2 {
+		return model.NewValidationError("a transaction must have at least two postings")
+	}
+	return nil
+}
+
+func (s *TransactionService) parseAndBalancePostings(postings []PostingInput, transactionDate string) ([]decimal.Decimal, error) {
+	amounts := make([]decimal.Decimal, len(postings))
+	currencies := make(map[string]bool)
+	emptyIndex := -1
+
+	for i, p := range postings {
+		currencies[p.Currency] = true
+		if p.Amount == "" {
+			if emptyIndex >= 0 {
+				return nil, model.NewValidationError("only one posting amount may be left blank")
+			}
+			emptyIndex = i
+		} else {
+			amt, err := decimal.NewFromString(p.Amount)
+			if err != nil {
+				return nil, model.NewValidationError("invalid amount: " + p.Amount)
+			}
+			amounts[i] = amt
+		}
+	}
+
+	isMultiCurrency := len(currencies) > 1
+
+	if emptyIndex >= 0 {
+		if isMultiCurrency {
+			return nil, model.NewValidationError("multi-currency transactions require all posting amounts to be specified")
+		}
+		// Auto-infer the blank posting
+		sum := decimal.Zero
+		for i, amt := range amounts {
+			if i != emptyIndex {
+				sum = sum.Add(amt)
+			}
+		}
+		amounts[emptyIndex] = sum.Neg()
+	}
+
+	// check sum balance; single-currency must be 0;
+	// multi-currency must be within 0.05 USD
+	if isMultiCurrency {
+		sum := decimal.Zero
+		for i, amt := range amounts {
+			rate, err := s.exchangeRateSvc.GetRate("USD", postings[i].Currency, transactionDate)
+			if err != nil {
+				return nil, model.NewValidationError("postings cannot be balanced: " + err.Error())
+			}
+			sum = sum.Add(amt.Div(rate.Rate.Decimal))
+		}
+		if sum.Abs().GreaterThan(decimal.New(5, -2)) {
+			return nil, model.NewValidationError("postings do not balance: currency-exchanged sum is: " + sum.String())
+		}
+	} else {
+		sum := decimal.Zero
+		for _, amt := range amounts {
+			sum = sum.Add(amt)
+		}
+		if !sum.IsZero() {
+			return nil, model.NewValidationError("postings do not balance: sum is " + sum.String())
+		}
+	}
+
+	return amounts, nil
+}
+
 // resolvePostingAccountID resolves a posting's account ID.
 // If AccountID > 0 it is used directly.
 // If AccountID is 0 and AccountName is set, it looks up the account by full_name.
 // If not found, it creates the account — including the full hierarchy for names like
-// "Assets:Checking:Savings" (creates Assets, then Assets:Checking, then the leaf).
+// "Assets:Checking:Savings". Requires root to exist (creates Assets:Checking, then the leaf).
 func (s *TransactionService) resolvePostingAccountID(p PostingInput) (int64, error) {
 	if p.AccountID > 0 {
 		return p.AccountID, nil
@@ -60,10 +150,11 @@ func (s *TransactionService) resolvePostingAccountID(p PostingInput) (int64, err
 		return 0, model.NewValidationError("posting must have an account_id or account_name")
 	}
 	if s.accountSvc == nil {
+		slog.Warn("account service not injected in TransactionService")
 		return 0, model.NewValidationError("account not found: " + p.AccountName)
 	}
 
-	// Search by exact full_name first — may already exist
+	// Check if it already exists first
 	account, err := s.accountSvc.queries.GetAccountByFullName(ctx(), p.AccountName)
 	if err == nil {
 		if account.FullName == p.AccountName {
@@ -72,61 +163,118 @@ func (s *TransactionService) resolvePostingAccountID(p PostingInput) (int64, err
 	}
 
 	// Not found. Create the full hierarchy via AccountService.
-	// Pass "expense" as default type for ad-hoc accounts created from transactions.
-	acct, err := s.accountSvc.CreateAccountByPath(p.AccountName, "expense")
+	acct, err := s.accountSvc.CreateAccountByPath(p.AccountName)
 	if err != nil {
 		return 0, err
 	}
 	return acct.ID, nil
 }
 
-// CreateTransaction creates a new transaction with postings and tags.
-func (s *TransactionService) CreateTransaction(date, description, status string, postings []PostingInput, tags []TagInput) (*model.Transaction, error) {
-	if err := validateTransaction(date, description, status, postings); err != nil {
-		return nil, err
+func toModelTransaction(row generated.Transaction, postings []model.Posting, tags []model.Tag) *model.Transaction {
+	var recurringID *int64
+	if row.RecurringTemplateID.Valid {
+		recurringID = &row.RecurringTemplateID.Int64
 	}
+	return &model.Transaction{
+		ID:                  row.ID,
+		Date:                row.Date,
+		Description:         row.Description,
+		Status:              row.Status,
+		CreatedAt:           row.CreatedAt,
+		UpdatedAt:           row.UpdatedAt,
+		Postings:            postings,
+		Tags:                tags,
+		RecurringTemplateID: recurringID,
+	}
+}
 
-	// Resolve account IDs before opening the DB transaction (account creation may open its own tx)
-	resolvedAccountIDs := make([]int64, len(postings))
+func (s *TransactionService) resolveAccountIDs(postings []PostingInput) ([]int64, error) {
+	ids := make([]int64, len(postings))
 	for i, p := range postings {
 		id, err := s.resolvePostingAccountID(p)
 		if err != nil {
 			return nil, err
 		}
-		resolvedAccountIDs[i] = id
+		ids[i] = id
+	}
+	return ids, nil
+}
+
+func (s *TransactionService) createPostings(
+	q *generated.Queries,
+	id int64,
+	postings []PostingInput,
+	accountIds []int64,
+	parsedAmounts []decimal.Decimal,
+) ([]model.Posting, error) {
+	modelPostings := make([]model.Posting, len(postings))
+	for i, p := range postings {
+		accountID := accountIds[i]
+		pRow, err := q.CreatePosting(ctx(), generated.CreatePostingParams{
+			TransactionID: id,
+			AccountID:     accountID,
+			Currency:      p.Currency,
+			Amount:        parsedAmounts[i],
+		})
+		if err != nil {
+			return nil, model.NewInternalError("failed to create posting: " + err.Error())
+		}
+		modelPostings[i] = model.Posting{
+			ID:            pRow.ID,
+			TransactionID: id,
+			AccountID:     accountID,
+			Currency:      p.Currency,
+			Amount:        model.StringDecimal{Decimal: parsedAmounts[i]},
+		}
+	}
+	return modelPostings, nil
+}
+
+func (s *TransactionService) createTags(
+	q *generated.Queries,
+	id int64,
+	tags []TagInput,
+) ([]model.Tag, error) {
+	var modelTags []model.Tag
+	for _, t := range tags {
+		tagRow, err := q.CreateTag(ctx(), generated.CreateTagParams{
+			Key:   t.Key,
+			Value: t.Value,
+		})
+		if err != nil {
+			return nil, model.NewInternalError("failed to create tag: " + err.Error())
+		}
+		if err := q.AddTransactionTag(ctx(), generated.AddTransactionTagParams{
+			TransactionID: id,
+			TagID:         tagRow.ID,
+		}); err != nil {
+			return nil, model.NewInternalError("failed to link tag: " + err.Error())
+		}
+		modelTags = append(modelTags, model.Tag{
+			ID:    tagRow.ID,
+			Key:   t.Key,
+			Value: t.Value,
+		})
+	}
+	return modelTags, nil
+}
+
+// CreateTransaction creates a new transaction with postings and tags.
+func (s *TransactionService) CreateTransaction(date, description, status string, postings []PostingInput, tags []TagInput, recurringTemplateID *int64) (*model.Transaction, error) {
+	if err := validateTransaction(date, description, status, postings); err != nil {
+		return nil, err
 	}
 
-	// Parse and validate postings, handle auto-infer
-	parsedAmounts, err := parseAndBalancePostings(postings)
+	// Resolve account IDs before opening the DB transaction (account creation may open its own tx)
+	resolvedAccountIDs, err := s.resolveAccountIDs(postings)
 	if err != nil {
 		return nil, err
 	}
 
-	// Validate multi-currency transactions with exchange rates
-	if len(postings) > 0 && s.exchangeRateSvc != nil {
-		currencies := make(map[string]bool)
-		for _, p := range postings {
-			currencies[p.Currency] = true
-		}
-		if len(currencies) > 1 {
-			baseCurrency := postings[0].Currency
-			sum := parsedAmounts[0]
-			for i := 1; i < len(postings); i++ {
-				if postings[i].Currency != baseCurrency {
-					rate, err := s.exchangeRateSvc.GetRate(baseCurrency, postings[i].Currency, date)
-					if err != nil {
-						return nil, err
-					}
-					convertedAmt := parsedAmounts[i].Div(rate.Rate.Decimal)
-					sum = sum.Add(convertedAmt)
-				} else {
-					sum = sum.Add(parsedAmounts[i])
-				}
-			}
-			if !sum.IsZero() {
-				return nil, model.NewValidationError("postings do not balance after currency conversion: sum is " + sum.String())
-			}
-		}
+	// Parse and validate postings, handle auto-infer
+	parsedAmounts, err := s.parseAndBalancePostings(postings, date)
+	if err != nil {
+		return nil, err
 	}
 
 	tx, err := s.db.Begin()
@@ -139,87 +287,42 @@ func (s *TransactionService) CreateTransaction(date, description, status string,
 
 	// Create the transaction row
 	row, err := q.CreateTransaction(ctx(), generated.CreateTransactionParams{
-		Date:        date,
-		Description: description,
-		Status:      status,
+		Date:                date,
+		Description:         description,
+		Status:              status,
+		RecurringTemplateID: sql.NullInt64{Int64: *recurringTemplateID, Valid: true},
 	})
 	if err != nil {
 		return nil, model.NewInternalError("failed to create transaction: " + err.Error())
 	}
 
 	// Create postings
-	modelPostings := make([]model.Posting, len(postings))
-	for i, p := range postings {
-		accountID := resolvedAccountIDs[i]
-		pRow, err := q.CreatePosting(ctx(), generated.CreatePostingParams{
-			TransactionID: row.ID,
-			AccountID:     accountID,
-			Currency:      p.Currency,
-			Amount:        parsedAmounts[i].String(),
-		})
-		if err != nil {
-			return nil, model.NewInternalError("failed to create posting: " + err.Error())
-		}
-		modelPostings[i] = model.Posting{
-			ID:            pRow.ID,
-			TransactionID: row.ID,
-			AccountID:     accountID,
-			Currency:      p.Currency,
-			Amount:        model.StringDecimal{Decimal: parsedAmounts[i]},
-		}
+	modelPostings, err := s.createPostings(q, row.ID, postings, resolvedAccountIDs, parsedAmounts)
+	if err != nil {
+		return nil, err
 	}
 
 	// Create/link tags
-	var modelTags []model.Tag
-	for _, t := range tags {
-		tagRow, err := q.CreateTag(ctx(), generated.CreateTagParams{
-			Key:   t.Key,
-			Value: t.Value,
-		})
-		if err != nil {
-			return nil, model.NewInternalError("failed to create tag: " + err.Error())
-		}
-		if err := q.AddTransactionTag(ctx(), generated.AddTransactionTagParams{
-			TransactionID: row.ID,
-			TagID:         tagRow.ID,
-		}); err != nil {
-			return nil, model.NewInternalError("failed to link tag: " + err.Error())
-		}
-		modelTags = append(modelTags, model.Tag{
-			ID:    tagRow.ID,
-			Key:   t.Key,
-			Value: t.Value,
-		})
-	}
+	modelTags, err := s.createTags(q, row.ID, tags)
 
 	if err := tx.Commit(); err != nil {
 		return nil, model.NewInternalError("failed to commit transaction: " + err.Error())
 	}
 
 	slog.Info("transaction created", "id", row.ID, "date", date)
-	return &model.Transaction{
-		ID:          row.ID,
-		Date:        date,
-		Description: description,
-		Status:      status,
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
-		Postings:    modelPostings,
-		Tags:        modelTags,
-	}, nil
+	return toModelTransaction(row, modelPostings, modelTags), nil
 }
 
 // GetTransaction retrieves a transaction with its postings and tags.
 func (s *TransactionService) GetTransaction(id int64) (*model.Transaction, error) {
 	row, err := s.queries.GetTransaction(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("transaction", id)
-		}
-		return nil, model.NewInternalError("failed to get transaction: " + err.Error())
+		return nil, getError(err, "transaction", id)
 	}
 
-	postingRows, err := s.queries.GetPostingsByTransactionWithAccounts(ctx(), id)
+	postingRows, err := s.queries.ListPostings(ctx(), generated.ListPostingsParams{
+		TransactionID: id,
+	})
 	if err != nil {
 		return nil, model.NewInternalError("failed to get postings: " + err.Error())
 	}
@@ -231,14 +334,13 @@ func (s *TransactionService) GetTransaction(id int64) (*model.Transaction, error
 
 	postings := make([]model.Posting, len(postingRows))
 	for i, p := range postingRows {
-		amt, _ := decimal.NewFromString(p.Amount)
 		postings[i] = model.Posting{
 			ID:              p.ID,
 			TransactionID:   p.TransactionID,
 			AccountID:       p.AccountID,
 			AccountFullName: p.AccountFullName,
 			Currency:        p.Currency,
-			Amount:          model.StringDecimal{Decimal: amt},
+			Amount:          model.StringDecimal{Decimal: p.Amount},
 		}
 	}
 
@@ -247,22 +349,7 @@ func (s *TransactionService) GetTransaction(id int64) (*model.Transaction, error
 		tags[i] = model.Tag{ID: t.ID, Key: t.Key, Value: t.Value}
 	}
 
-	var recurringID *int64
-	if row.RecurringTemplateID.Valid {
-		recurringID = &row.RecurringTemplateID.Int64
-	}
-
-	return &model.Transaction{
-		ID:                  row.ID,
-		Date:                row.Date,
-		Description:         row.Description,
-		Status:              row.Status,
-		RecurringTemplateID: recurringID,
-		CreatedAt:           row.CreatedAt,
-		UpdatedAt:           row.UpdatedAt,
-		Postings:            postings,
-		Tags:                tags,
-	}, nil
+	return toModelTransaction(row, postings, tags), nil
 }
 
 // ListTransactions returns a paginated list of transactions.
@@ -277,7 +364,7 @@ func (s *TransactionService) ListTransactions(filters TransactionFilters, pg mod
 	}
 	var description string
 	if filters.Description != "" {
-		description = "%" + filters.Description + "%"
+		description = likePattern(filters.Description)
 	}
 
 	rows, err := s.queries.ListTransactions(ctx(), generated.ListTransactionsParams{
@@ -341,10 +428,7 @@ func (s *TransactionService) UpdateTransaction(id int64, date, description, stat
 	// Verify it exists
 	_, err := s.queries.GetTransaction(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("transaction", id)
-		}
-		return nil, model.NewInternalError("failed to get transaction: " + err.Error())
+		return nil, getError(err, "transaction", id)
 	}
 
 	if err := validateTransaction(date, description, status, postings); err != nil {
@@ -352,45 +436,14 @@ func (s *TransactionService) UpdateTransaction(id int64, date, description, stat
 	}
 
 	// Resolve account IDs before opening the DB transaction
-	resolvedAccountIDsUpdate := make([]int64, len(postings))
-	for i, p := range postings {
-		accountID, err := s.resolvePostingAccountID(p)
-		if err != nil {
-			return nil, err
-		}
-		resolvedAccountIDsUpdate[i] = accountID
-	}
-
-	parsedAmounts, err := parseAndBalancePostings(postings)
+	resolvedAccountIDsUpdate, err := s.resolveAccountIDs(postings)
 	if err != nil {
 		return nil, err
 	}
 
-	// Validate multi-currency transactions with exchange rates
-	if len(postings) > 0 && s.exchangeRateSvc != nil {
-		currencies := make(map[string]bool)
-		for _, p := range postings {
-			currencies[p.Currency] = true
-		}
-		if len(currencies) > 1 {
-			baseCurrency := postings[0].Currency
-			sum := parsedAmounts[0]
-			for i := 1; i < len(postings); i++ {
-				if postings[i].Currency != baseCurrency {
-					rate, err := s.exchangeRateSvc.GetRate(baseCurrency, postings[i].Currency, date)
-					if err != nil {
-						return nil, err
-					}
-					convertedAmt := parsedAmounts[i].Div(rate.Rate.Decimal)
-					sum = sum.Add(convertedAmt)
-				} else {
-					sum = sum.Add(parsedAmounts[i])
-				}
-			}
-			if !sum.IsZero() {
-				return nil, model.NewValidationError("postings do not balance after currency conversion: sum is " + sum.String())
-			}
-		}
+	parsedAmounts, err := s.parseAndBalancePostings(postings, date)
+	if err != nil {
+		return nil, err
 	}
 
 	dbTx, err := s.db.Begin()
@@ -417,53 +470,18 @@ func (s *TransactionService) UpdateTransaction(id int64, date, description, stat
 	if err := q.DeletePostingsByTransaction(ctx(), id); err != nil {
 		return nil, model.NewInternalError("failed to delete old postings: " + err.Error())
 	}
-
-	modelPostings := make([]model.Posting, len(postings))
-	for i, p := range postings {
-		accountID := resolvedAccountIDsUpdate[i]
-		pRow, err := q.CreatePosting(ctx(), generated.CreatePostingParams{
-			TransactionID: id,
-			AccountID:     accountID,
-			Currency:      p.Currency,
-			Amount:        parsedAmounts[i].String(),
-		})
-		if err != nil {
-			return nil, model.NewInternalError("failed to create posting: " + err.Error())
-		}
-		modelPostings[i] = model.Posting{
-			ID:            pRow.ID,
-			TransactionID: id,
-			AccountID:     accountID,
-			Currency:      p.Currency,
-			Amount:        model.StringDecimal{Decimal: parsedAmounts[i]},
-		}
+	modelPostings, err := s.createPostings(q, id, postings, resolvedAccountIDsUpdate, parsedAmounts)
+	if err != nil {
+		return nil, err
 	}
 
 	// Replace tags
 	if err := q.RemoveTransactionTags(ctx(), id); err != nil {
 		return nil, model.NewInternalError("failed to remove old tags: " + err.Error())
 	}
-
-	var modelTags []model.Tag
-	for _, t := range tags {
-		tagRow, err := q.CreateTag(ctx(), generated.CreateTagParams{
-			Key:   t.Key,
-			Value: t.Value,
-		})
-		if err != nil {
-			return nil, model.NewInternalError("failed to create tag: " + err.Error())
-		}
-		if err := q.AddTransactionTag(ctx(), generated.AddTransactionTagParams{
-			TransactionID: id,
-			TagID:         tagRow.ID,
-		}); err != nil {
-			return nil, model.NewInternalError("failed to link tag: " + err.Error())
-		}
-		modelTags = append(modelTags, model.Tag{
-			ID:    tagRow.ID,
-			Key:   t.Key,
-			Value: t.Value,
-		})
+	modelTags, err := s.createTags(q, id, tags)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := dbTx.Commit(); err != nil {
@@ -471,26 +489,14 @@ func (s *TransactionService) UpdateTransaction(id int64, date, description, stat
 	}
 
 	slog.Info("transaction updated", "id", id)
-	return &model.Transaction{
-		ID:          row.ID,
-		Date:        date,
-		Description: description,
-		Status:      status,
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
-		Postings:    modelPostings,
-		Tags:        modelTags,
-	}, nil
+	return toModelTransaction(row, modelPostings, modelTags), nil
 }
 
 // DeleteTransaction deletes a transaction and its postings/tags.
 func (s *TransactionService) DeleteTransaction(id int64) error {
 	_, err := s.queries.GetTransaction(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return model.NewNotFoundError("transaction", id)
-		}
-		return model.NewInternalError("failed to get transaction: " + err.Error())
+		return getError(err, "transaction", id)
 	}
 
 	if err := s.queries.DeleteTransaction(ctx(), id); err != nil {
@@ -499,85 +505,4 @@ func (s *TransactionService) DeleteTransaction(id int64) error {
 
 	slog.Info("transaction deleted", "id", id)
 	return nil
-}
-
-// TransactionFilters holds the optional filter parameters for listing transactions.
-type TransactionFilters struct {
-	Description   string
-	DateFrom      string
-	DateTo        string
-	AccountID     *int64
-	AccountPrefix string
-	TagKey        string
-	TagValue      string
-	Status        string
-	Currency      string // filter by currency denomination
-}
-
-func validateTransaction(date, description, status string, postings []PostingInput) error {
-	if date == "" {
-		return model.NewValidationError("date is required")
-	}
-	if !model.ValidStatus(status) {
-		return model.NewValidationError("invalid status: " + status)
-	}
-	if len(postings) < 2 {
-		return model.NewValidationError("a transaction must have at least two postings")
-	}
-	return nil
-}
-
-func parseAndBalancePostings(postings []PostingInput) ([]decimal.Decimal, error) {
-	amounts := make([]decimal.Decimal, len(postings))
-	currencies := make(map[string]bool)
-	emptyIndex := -1
-
-	for i, p := range postings {
-		currencies[p.Currency] = true
-		if p.Amount == "" {
-			if emptyIndex >= 0 {
-				return nil, model.NewValidationError("only one posting amount may be left blank")
-			}
-			emptyIndex = i
-		} else {
-			amt, err := decimal.NewFromString(p.Amount)
-			if err != nil {
-				return nil, model.NewValidationError("invalid amount: " + p.Amount)
-			}
-			amounts[i] = amt
-		}
-	}
-
-	isMultiCurrency := len(currencies) > 1
-
-	if emptyIndex >= 0 {
-		if isMultiCurrency {
-			return nil, model.NewValidationError("multi-currency transactions require all posting amounts to be specified")
-		}
-		// Auto-infer the blank posting
-		sum := decimal.Zero
-		for i, amt := range amounts {
-			if i != emptyIndex {
-				sum = sum.Add(amt)
-			}
-		}
-		amounts[emptyIndex] = sum.Neg()
-	}
-
-	// Check balance (single-currency case: sum must be zero)
-	if !isMultiCurrency {
-		sum := decimal.Zero
-		for _, amt := range amounts {
-			sum = sum.Add(amt)
-		}
-		if !sum.IsZero() {
-			return nil, model.NewValidationError("postings do not balance: sum is " + sum.String())
-		}
-	}
-
-	return amounts, nil
-}
-
-func nullStr(s string) sql.NullString {
-	return sql.NullString{String: s, Valid: s != ""}
 }

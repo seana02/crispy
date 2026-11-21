@@ -7,6 +7,9 @@ package generated
 
 import (
 	"context"
+	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 const createPosting = `-- name: CreatePosting :one
@@ -16,10 +19,10 @@ RETURNING id, transaction_id, account_id, currency, amount, created_at
 `
 
 type CreatePostingParams struct {
-	TransactionID int64  `json:"transaction_id"`
-	AccountID     int64  `json:"account_id"`
-	Currency      string `json:"currency"`
-	Amount        string `json:"amount"`
+	TransactionID int64           `json:"transaction_id"`
+	AccountID     int64           `json:"account_id"`
+	Currency      string          `json:"currency"`
+	Amount        decimal.Decimal `json:"amount"`
 }
 
 func (q *Queries) CreatePosting(ctx context.Context, arg CreatePostingParams) (Posting, error) {
@@ -50,102 +53,68 @@ func (q *Queries) DeletePostingsByTransaction(ctx context.Context, transactionID
 	return err
 }
 
-const getPostingsByAccount = `-- name: GetPostingsByAccount :many
-SELECT id, transaction_id, account_id, currency, amount, created_at FROM postings WHERE account_id = ? ORDER BY id ASC
-`
-
-func (q *Queries) GetPostingsByAccount(ctx context.Context, accountID int64) ([]Posting, error) {
-	rows, err := q.db.QueryContext(ctx, getPostingsByAccount, accountID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Posting{}
-	for rows.Next() {
-		var i Posting
-		if err := rows.Scan(
-			&i.ID,
-			&i.TransactionID,
-			&i.AccountID,
-			&i.Currency,
-			&i.Amount,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getPostingsByTransaction = `-- name: GetPostingsByTransaction :many
-SELECT id, transaction_id, account_id, currency, amount, created_at FROM postings WHERE transaction_id = ? ORDER BY id ASC
-`
-
-func (q *Queries) GetPostingsByTransaction(ctx context.Context, transactionID int64) ([]Posting, error) {
-	rows, err := q.db.QueryContext(ctx, getPostingsByTransaction, transactionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Posting{}
-	for rows.Next() {
-		var i Posting
-		if err := rows.Scan(
-			&i.ID,
-			&i.TransactionID,
-			&i.AccountID,
-			&i.Currency,
-			&i.Amount,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getPostingsByTransactionWithAccounts = `-- name: GetPostingsByTransactionWithAccounts :many
-SELECT p.id, p.transaction_id, p.account_id, p.currency, p.amount, p.created_at,
-       a.full_name AS account_full_name
+const listPostings = `-- name: ListPostings :many
+SELECT p.id, p.transaction_id, p.account_id, p.currency, p.amount, p.created_at, a.full_name AS account_full_name
 FROM postings p
-JOIN accounts a ON a.id = p.account_id
-WHERE p.transaction_id = ?
-ORDER BY p.id ASC
+ JOIN transactions t ON t.id = p.transaction_id
+ JOIN accounts a ON a.id = p.account_id
+WHERE (?1 IS NULL or t.date >= ?1)
+  AND (?2 IS NULL or t.date >= ?2)
+  AND (?3 IS NULL or p.transaction_id = ?3)
+  AND (?4 IS NULL OR p.account_id = ?4)
+  AND (?5 IS NULL OR a.account_type = ?5)
+  AND (CAST(?6 AS INTEGER) = 0
+       OR EXISTS (SELECT 1 FROM transaction_tags tt
+                  WHERE tt.transaction_id = t.id
+                    AND tt.tag_id IN (/*SLICE:tag_ids*/?)))
+ORDER BY p.id
 `
 
-type GetPostingsByTransactionWithAccountsRow struct {
-	ID              int64  `json:"id"`
-	TransactionID   int64  `json:"transaction_id"`
-	AccountID       int64  `json:"account_id"`
-	Currency        string `json:"currency"`
-	Amount          string `json:"amount"`
-	CreatedAt       string `json:"created_at"`
-	AccountFullName string `json:"account_full_name"`
+type ListPostingsParams struct {
+	DateFrom      interface{} `json:"date_from"`
+	DateTo        interface{} `json:"date_to"`
+	TransactionID interface{} `json:"transaction_id"`
+	AccountID     interface{} `json:"account_id"`
+	AccountType   interface{} `json:"account_type"`
+	FilterTags    int64       `json:"filter_tags"`
+	TagIds        []int64     `json:"tag_ids"`
 }
 
-func (q *Queries) GetPostingsByTransactionWithAccounts(ctx context.Context, transactionID int64) ([]GetPostingsByTransactionWithAccountsRow, error) {
-	rows, err := q.db.QueryContext(ctx, getPostingsByTransactionWithAccounts, transactionID)
+type ListPostingsRow struct {
+	ID              int64           `json:"id"`
+	TransactionID   int64           `json:"transaction_id"`
+	AccountID       int64           `json:"account_id"`
+	Currency        string          `json:"currency"`
+	Amount          decimal.Decimal `json:"amount"`
+	CreatedAt       string          `json:"created_at"`
+	AccountFullName string          `json:"account_full_name"`
+}
+
+func (q *Queries) ListPostings(ctx context.Context, arg ListPostingsParams) ([]ListPostingsRow, error) {
+	query := listPostings
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.DateFrom)
+	queryParams = append(queryParams, arg.DateTo)
+	queryParams = append(queryParams, arg.TransactionID)
+	queryParams = append(queryParams, arg.AccountID)
+	queryParams = append(queryParams, arg.AccountType)
+	queryParams = append(queryParams, arg.FilterTags)
+	if len(arg.TagIds) > 0 {
+		for _, v := range arg.TagIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:tag_ids*/?", strings.Repeat(",?", len(arg.TagIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:tag_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []GetPostingsByTransactionWithAccountsRow{}
+	items := []ListPostingsRow{}
 	for rows.Next() {
-		var i GetPostingsByTransactionWithAccountsRow
+		var i ListPostingsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.TransactionID,

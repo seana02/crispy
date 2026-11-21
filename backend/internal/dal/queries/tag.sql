@@ -24,7 +24,7 @@ SELECT COUNT(*) FROM tags;
 SELECT t.*, COUNT(tt.transaction_id) as transaction_count
 FROM tags t
 LEFT JOIN transaction_tags tt ON tt.tag_id = t.id
-WHERE t.key LIKE ?
+WHERE t.key LIKE ? ESCAPE '\'
 GROUP BY t.id
 ORDER BY t.key ASC, t.value ASC
 LIMIT ? OFFSET ?;
@@ -34,7 +34,7 @@ SELECT COUNT(*) FROM tags WHERE key LIKE ?;
 
 -- name: SearchTags :many
 SELECT * FROM tags
-WHERE key LIKE ? OR value LIKE ?
+WHERE key LIKE ? ESCAPE '\' OR value LIKE ?
 ORDER BY key ASC, value ASC
 LIMIT 20;
 
