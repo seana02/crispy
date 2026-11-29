@@ -19,7 +19,7 @@ CREATE TABLE transactions (
     date TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'posted', 'cleared')),
-    recurring_template_id INTEGER REFERENCES recurring_templates(id),
+    recurring_template_id INTEGER REFERENCES recurring_templates(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

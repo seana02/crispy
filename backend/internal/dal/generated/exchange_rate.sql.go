@@ -108,34 +108,6 @@ func (q *Queries) GetEffectiveRate(ctx context.Context, arg GetEffectiveRatePara
 	return i, err
 }
 
-const getEffectiveRateInverse = `-- name: GetEffectiveRateInverse :one
-SELECT id, base_currency, quote_currency, rate, effective_date, source, created_at FROM exchange_rates
-WHERE base_currency = ? AND quote_currency = ? AND effective_date <= ?
-ORDER BY effective_date DESC
-LIMIT 1
-`
-
-type GetEffectiveRateInverseParams struct {
-	BaseCurrency  string `json:"base_currency"`
-	QuoteCurrency string `json:"quote_currency"`
-	EffectiveDate string `json:"effective_date"`
-}
-
-func (q *Queries) GetEffectiveRateInverse(ctx context.Context, arg GetEffectiveRateInverseParams) (ExchangeRate, error) {
-	row := q.db.QueryRowContext(ctx, getEffectiveRateInverse, arg.BaseCurrency, arg.QuoteCurrency, arg.EffectiveDate)
-	var i ExchangeRate
-	err := row.Scan(
-		&i.ID,
-		&i.BaseCurrency,
-		&i.QuoteCurrency,
-		&i.Rate,
-		&i.EffectiveDate,
-		&i.Source,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const getExchangeRate = `-- name: GetExchangeRate :one
 SELECT id, base_currency, quote_currency, rate, effective_date, source, created_at FROM exchange_rates WHERE id = ?
 `
@@ -168,56 +140,6 @@ type ListExchangeRatesParams struct {
 
 func (q *Queries) ListExchangeRates(ctx context.Context, arg ListExchangeRatesParams) ([]ExchangeRate, error) {
 	rows, err := q.db.QueryContext(ctx, listExchangeRates, arg.Limit, arg.Offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ExchangeRate{}
-	for rows.Next() {
-		var i ExchangeRate
-		if err := rows.Scan(
-			&i.ID,
-			&i.BaseCurrency,
-			&i.QuoteCurrency,
-			&i.Rate,
-			&i.EffectiveDate,
-			&i.Source,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listExchangeRatesByDateRange = `-- name: ListExchangeRatesByDateRange :many
-SELECT id, base_currency, quote_currency, rate, effective_date, source, created_at FROM exchange_rates
-WHERE effective_date >= ? AND effective_date <= ?
-ORDER BY effective_date DESC, base_currency ASC, quote_currency ASC
-LIMIT ? OFFSET ?
-`
-
-type ListExchangeRatesByDateRangeParams struct {
-	EffectiveDate   string `json:"effective_date"`
-	EffectiveDate_2 string `json:"effective_date_2"`
-	Limit           int64  `json:"limit"`
-	Offset          int64  `json:"offset"`
-}
-
-func (q *Queries) ListExchangeRatesByDateRange(ctx context.Context, arg ListExchangeRatesByDateRangeParams) ([]ExchangeRate, error) {
-	rows, err := q.db.QueryContext(ctx, listExchangeRatesByDateRange,
-		arg.EffectiveDate,
-		arg.EffectiveDate_2,
-		arg.Limit,
-		arg.Offset,
-	)
 	if err != nil {
 		return nil, err
 	}

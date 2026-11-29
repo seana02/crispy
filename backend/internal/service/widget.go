@@ -66,10 +66,7 @@ func (s *WidgetService) ListWidgets() ([]model.WidgetConfig, error) {
 func (s *WidgetService) UpdateWidget(id int64, widgetType string, posX, posY, width, height int, config string) (*model.WidgetConfig, error) {
 	_, err := s.queries.GetWidget(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("widget", id)
-		}
-		return nil, model.NewInternalError("failed to get widget: " + err.Error())
+		return nil, getError(err, "widget", id)
 	}
 
 	row, err := s.queries.UpdateWidget(ctx(), generated.UpdateWidgetParams{
@@ -94,10 +91,7 @@ func (s *WidgetService) UpdateWidget(id int64, widgetType string, posX, posY, wi
 func (s *WidgetService) DeleteWidget(id int64) error {
 	_, err := s.queries.GetWidget(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return model.NewNotFoundError("widget", id)
-		}
-		return model.NewInternalError("failed to get widget: " + err.Error())
+		return getError(err, "widget", id)
 	}
 
 	if err := s.queries.DeleteWidget(ctx(), id); err != nil {

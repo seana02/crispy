@@ -34,7 +34,8 @@ SELECT COUNT(*) FROM tags WHERE key LIKE ?;
 
 -- name: SearchTags :many
 SELECT * FROM tags
-WHERE key LIKE ? ESCAPE '\' OR value LIKE ?
+WHERE (sqlc.narg('key') IS NULL OR key LIKE sqlc.narg('key'))
+  AND (sqlc.narg('value') IS NULL OR key LIKE sqlc.narg('value'))
 ORDER BY key ASC, value ASC
 LIMIT 20;
 

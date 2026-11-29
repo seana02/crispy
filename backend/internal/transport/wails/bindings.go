@@ -6,9 +6,9 @@
 // (instead of HTTP fetch calls used in web mode).
 //
 // To build the desktop app:
-//   1. Install Wails v2: go install github.com/wailsapp/wails/v2/cmd/wails@latest
-//   2. Add Wails to go.mod: go get github.com/wailsapp/wails/v2
-//   3. Run: wails build  (from backend/cmd/desktop/)
+//  1. Install Wails v2: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+//  2. Add Wails to go.mod: go get github.com/wailsapp/wails/v2
+//  3. Run: wails build  (from backend/cmd/desktop/)
 //
 // The service layer is identical to web mode — only the transport differs.
 package wails
@@ -103,7 +103,7 @@ func (a *App) GetTransaction(id int64) (*model.Transaction, error) {
 }
 
 func (a *App) CreateTransaction(date, description, status string, postings []service.PostingInput, tags []service.TagInput) (*model.Transaction, error) {
-	return a.transactionSvc.CreateTransaction(date, description, status, postings, tags)
+	return a.transactionSvc.CreateTransaction(date, description, status, postings, tags, nil)
 }
 
 func (a *App) UpdateTransaction(id int64, date, description, status string, postings []service.PostingInput, tags []service.TagInput) (*model.Transaction, error) {

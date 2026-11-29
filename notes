@@ -15,7 +15,7 @@ x should default to non root account (or just opinionate root accts and remove e
 ## Transactions
 x from/to dates not labeled
 x shouldn't require both from and to
-- you can only use 1 filter at a time (overhaul filter system)
+x you can only use 1 filter at a time (overhaul filter system)
 x status filter does nothing
 x search bar does nothing
 x bulk status change
@@ -34,8 +34,8 @@ x missing progress bar in details page
 x edit page doesn't populate values
 
 ## Reports
-- balance sheet doesn't compute anything
-- income statement doesn't compute anything
+x balance sheet doesn't compute anything
+x income statement doesn't compute anything
 
 ## Tags
 - doesn't have to be row-by-row list

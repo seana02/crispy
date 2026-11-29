@@ -35,7 +35,7 @@ func TestGlobalSearch_FindsTransactions(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-01", "coffee shop purchase", "cleared", []PostingInput{
 		{AccountID: expenses.ID, Currency: "USD", Amount: "5.00"},
 		{AccountID: assets.ID, Currency: "USD", Amount: "-5.00"},
-	}, nil)
+	}, nil, nil)
 
 	result, err := svc.GlobalSearch("coffee")
 	if err != nil {
@@ -58,7 +58,7 @@ func TestGlobalSearch_FindsTags(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-01", "japan trip", "cleared", []PostingInput{
 		{AccountID: expenses.ID, Currency: "USD", Amount: "200.00"},
 		{AccountID: assets.ID, Currency: "USD", Amount: "-200.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 
 	result, err := svc.GlobalSearch("japan")
 	if err != nil {

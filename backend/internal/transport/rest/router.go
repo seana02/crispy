@@ -68,12 +68,12 @@ func SetupRouter(
 	// Report routes
 	mux.HandleFunc("GET /api/reports/balance-sheet", getBalanceSheetHandler(reportSvc))
 	mux.HandleFunc("GET /api/reports/income-statement", getIncomeStatementHandler(reportSvc))
-	mux.HandleFunc("GET /api/reports/net-worth", getNetWorthHandler(reportSvc))
-	mux.HandleFunc("GET /api/reports/net-worth-with-trend", getNetWorthHandlerWithTrend(reportSvc))
-	mux.HandleFunc("GET /api/reports/cash-flow", getCashFlowHandler(reportSvc))
-	mux.HandleFunc("GET /api/reports/top-spending", getTopSpendingHandler(reportSvc))
-	mux.HandleFunc("GET /api/reports/expense-breakdown", getExpenseBreakdownHandler(reportSvc))
-	mux.HandleFunc("GET /api/reports/tag-spending-summary", getTagSpendingSummaryHandler(reportSvc))
+	// mux.HandleFunc("GET /api/reports/net-worth", getNetWorthHandler(reportSvc))
+	// mux.HandleFunc("GET /api/reports/net-worth-with-trend", getNetWorthHandlerWithTrend(reportSvc))
+	// mux.HandleFunc("GET /api/reports/cash-flow", getCashFlowHandler(reportSvc))
+	// mux.HandleFunc("GET /api/reports/top-spending", getTopSpendingHandler(reportSvc))
+	// mux.HandleFunc("GET /api/reports/expense-breakdown", getExpenseBreakdownHandler(reportSvc))
+	// mux.HandleFunc("GET /api/reports/tag-spending-summary", getTagSpendingSummaryHandler(reportSvc))
 
 	// Widget routes
 	mux.HandleFunc("POST /api/widgets", createWidgetHandler(widgetSvc))

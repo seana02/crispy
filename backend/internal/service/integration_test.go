@@ -47,7 +47,7 @@ func TestIntegration_CreateAccountsAndTransaction(t *testing.T) {
 		{AccountID: food.ID, Currency: "USD", Amount: "50.00"},
 	}, []TagInput{
 		{Key: "trip", Value: "japan-2026"},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("failed to create transaction: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestIntegration_MultiCurrencyTransactionWithExchangeRates(t *testing.T) {
 	_, err = txSvc.CreateTransaction("2026-01-15", "Currency exchange", "posted", []PostingInput{
 		{AccountID: usdAccount.ID, Currency: "USD", Amount: "-100.00"},
 		{AccountID: jpyAccount.ID, Currency: "JPY", Amount: "15000"},
-	}, nil)
+	}, nil, nil)
 	if err != nil {
 		t.Fatalf("failed to create multi-currency transaction: %v", err)
 	}
@@ -150,11 +150,11 @@ func TestIntegration_BudgetLifecycle(t *testing.T) {
 	txSvc.CreateTransaction("2026-10-05", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-200.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "200.00"},
-	}, nil)
+	}, nil, nil)
 	txSvc.CreateTransaction("2026-10-10", "Bus", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-50.00"},
 		{AccountID: transport.ID, Currency: "USD", Amount: "50.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Compute budget
 	current, percent, err := budgetSvc.ComputeBudgetCurrent(budget.ID, "2026-10-01", "2026-10-31")
@@ -240,20 +240,20 @@ func TestIntegration_ReportAccuracy(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-15", "Paycheck", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "5000.00"},
 		{AccountID: salary.ID, Currency: "USD", Amount: "-5000.00"},
-	}, nil)
+	}, nil, nil)
 
 	// January: Groceries
 	txSvc.CreateTransaction("2026-01-20", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-300.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "300.00"},
-	}, nil)
+	}, nil, nil)
 
 	// January: Credit card charge
 	txSvc.CreateTransaction("2026-01-25", "Online purchase", "posted", []PostingInput{
 		{AccountID: creditCard.ID, Currency: "USD", Amount: "200.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "200.00"},
 		{AccountID: checking.ID, Currency: "USD", Amount: "-400.00"},
-	}, nil)
+	}, nil, nil)
 
 	_ = equity // unused but available for opening balance scenarios
 
@@ -299,23 +299,23 @@ func TestIntegration_TagFilteringInReports(t *testing.T) {
 	tx1, _ := txSvc.CreateTransaction("2026-10-05", "Groceries Japan", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-100.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "100.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 
 	txSvc.CreateTransaction("2026-10-06", "Bus Ticket Japan", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-20.00"},
 		{AccountID: transport.ID, Currency: "USD", Amount: "20.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 
 	// Home transactions (no tag filter)
 	txSvc.CreateTransaction("2026-10-10", "Groceries Home", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-50.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "50.00"},
-	}, []TagInput{{Key: "trip", Value: "home"}})
+	}, []TagInput{{Key: "trip", Value: "home"}}, nil)
 
 	txSvc.CreateTransaction("2026-10-11", "Restaurant Home", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-30.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "30.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Get tag IDs
 	tagJapan := tx1.Tags[0].ID

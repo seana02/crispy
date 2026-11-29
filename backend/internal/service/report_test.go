@@ -23,7 +23,7 @@ func TestGetBalanceSheet(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-15", "Deposit", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "5000.00"},
 		{AccountID: creditCard.ID, Currency: "USD", Amount: "-5000.00"},
-	}, nil)
+	}, nil, nil)
 
 	report, err := reportSvc.GetBalanceSheet("2026-01-01", "2026-01-31", 3, nil)
 	if err != nil {
@@ -55,12 +55,12 @@ func TestGetIncomeStatement(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-15", "Paycheck", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "3000.00"},
 		{AccountID: salary.ID, Currency: "USD", Amount: "-3000.00"},
-	}, nil)
+	}, nil, nil)
 	// Expense
 	txSvc.CreateTransaction("2026-01-20", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-200.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "200.00"},
-	}, nil)
+	}, nil, nil)
 
 	report, err := reportSvc.GetIncomeStatement("2026-01-01", "2026-01-31", 3, nil)
 	if err != nil {
@@ -90,12 +90,12 @@ func TestGetNetWorth(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-15", "Deposit", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "5000.00"},
 		{AccountID: equity.ID, Currency: "USD", Amount: "-5000.00"},
-	}, nil)
+	}, nil, nil)
 	// Charge 1000 to credit card
 	txSvc.CreateTransaction("2026-01-20", "Charge", "posted", []PostingInput{
 		{AccountID: creditCard.ID, Currency: "USD", Amount: "1000.00"},
 		{AccountID: checking.ID, Currency: "USD", Amount: "-1000.00"},
-	}, nil)
+	}, nil, nil)
 
 	netWorth, err := reportSvc.GetNetWorth("2026-01-31")
 	if err != nil {
@@ -122,11 +122,11 @@ func TestGetTopSpendingCategories(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-10", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-200.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "200.00"},
-	}, nil)
+	}, nil, nil)
 	txSvc.CreateTransaction("2026-01-15", "Rent", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-1500.00"},
 		{AccountID: rent.ID, Currency: "USD", Amount: "1500.00"},
-	}, nil)
+	}, nil, nil)
 
 	categories, err := reportSvc.GetTopSpendingCategories("2026-01-01", "2026-01-31", 5)
 	if err != nil {
@@ -154,7 +154,7 @@ func TestSearchGlobal(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-15", "Grocery shopping", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-50.00"},
 		{AccountID: expenses.ID, Currency: "USD", Amount: "50.00"},
-	}, []TagInput{{Key: "category", Value: "groceries"}})
+	}, []TagInput{{Key: "category", Value: "groceries"}}, nil)
 
 	results, err := searchSvc.GlobalSearch("grocer")
 	if err != nil {
@@ -184,11 +184,11 @@ func TestGetExpenseBreakdownByAccount(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-10", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-200.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "200.00"},
-	}, nil)
+	}, nil, nil)
 	txSvc.CreateTransaction("2026-01-15", "Rent Payment", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-1500.00"},
 		{AccountID: rent.ID, Currency: "USD", Amount: "1500.00"},
-	}, nil)
+	}, nil, nil)
 
 	breakdown, err := reportSvc.GetExpenseBreakdown("2026-01-01", "2026-01-31", "account")
 	if err != nil {
@@ -220,11 +220,11 @@ func TestGetExpenseBreakdownByTag(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-10", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-200.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "200.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 	txSvc.CreateTransaction("2026-01-15", "Local Food", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-50.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "50.00"},
-	}, []TagInput{{Key: "trip", Value: "home"}})
+	}, []TagInput{{Key: "trip", Value: "home"}}, nil)
 
 	breakdown, err := reportSvc.GetExpenseBreakdown("2026-01-01", "2026-01-31", "tag")
 	if err != nil {
@@ -251,15 +251,15 @@ func TestGetTagSpendingSummary(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-10", "Groceries Japan", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-200.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "200.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 	txSvc.CreateTransaction("2026-01-15", "Groceries Home", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-50.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "50.00"},
-	}, []TagInput{{Key: "trip", Value: "home"}})
+	}, []TagInput{{Key: "trip", Value: "home"}}, nil)
 	txSvc.CreateTransaction("2026-01-20", "Rent", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-1500.00"},
 		{AccountID: rent.ID, Currency: "USD", Amount: "1500.00"},
-	}, nil)
+	}, nil, nil)
 
 	summary, err := reportSvc.GetTagSpendingSummary("trip", "2026-01-01", "2026-01-31")
 	if err != nil {
@@ -292,7 +292,7 @@ func TestGetNetWorthWithComparison(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-15", "Initial Deposit", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "5000.00"},
 		{AccountID: equity.ID, Currency: "USD", Amount: "-5000.00"},
-	}, nil)
+	}, nil, nil)
 
 	netWorth1, err := reportSvc.GetNetWorth("2026-01-31")
 	if err != nil {
@@ -303,7 +303,7 @@ func TestGetNetWorthWithComparison(t *testing.T) {
 	txSvc.CreateTransaction("2026-02-15", "Charge Credit Card", "posted", []PostingInput{
 		{AccountID: creditCard.ID, Currency: "USD", Amount: "1000.00"},
 		{AccountID: checking.ID, Currency: "USD", Amount: "-1000.00"},
-	}, nil)
+	}, nil, nil)
 
 	netWorth2, err := reportSvc.GetNetWorth("2026-02-28", "2026-01-31")
 	if err != nil {
@@ -329,12 +329,12 @@ func TestGetBalanceSheetWithTags(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-15", "Deposit for Japan Trip", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "5000.00"},
 		{AccountID: creditCard.ID, Currency: "USD", Amount: "-5000.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 
 	txSvc.CreateTransaction("2026-01-20", "General Deposit", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "1000.00"},
 		{AccountID: creditCard.ID, Currency: "USD", Amount: "-1000.00"},
-	}, nil)
+	}, nil, nil)
 
 	report, err := reportSvc.GetBalanceSheet("2026-01-01", "2026-01-31", 3, []int64{})
 	if err != nil {
@@ -377,11 +377,11 @@ func TestGetIncomeStatementWithTags(t *testing.T) {
 	txSvc.CreateTransaction("2026-01-15", "Paycheck Japan Trip", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "3000.00"},
 		{AccountID: salary.ID, Currency: "USD", Amount: "-3000.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 	txSvc.CreateTransaction("2026-01-20", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-200.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "200.00"},
-	}, nil)
+	}, nil, nil)
 
 	report, err := reportSvc.GetIncomeStatement("2026-01-01", "2026-01-31", 3, []int64{})
 	if err != nil {

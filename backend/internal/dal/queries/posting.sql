@@ -9,7 +9,7 @@ FROM postings p
  JOIN transactions t ON t.id = p.transaction_id
  JOIN accounts a ON a.id = p.account_id
 WHERE (sqlc.narg('date_from') IS NULL or t.date >= sqlc.narg('date_from'))
-  AND (sqlc.narg('date_to') IS NULL or t.date >= sqlc.narg('date_to'))
+  AND (sqlc.narg('date_to') IS NULL or t.date <= sqlc.narg('date_to'))
   AND (sqlc.narg('transaction_id') IS NULL or p.transaction_id = sqlc.narg('transaction_id'))
   AND (sqlc.narg('account_id') IS NULL OR p.account_id = sqlc.narg('account_id'))
   AND (sqlc.narg('account_type') IS NULL OR a.account_type = sqlc.arg('account_type'))

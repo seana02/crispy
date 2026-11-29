@@ -33,7 +33,7 @@ func NewSearchService(db *sql.DB) *SearchService {
 func (s *SearchService) GlobalSearch(query string) (*SearchResult, error) {
 	// Search accounts
 	accountRows, err := s.queries.ListAccounts(ctx(), generated.ListAccountsParams{
-		NamePattern: query,
+		NamePattern: likePattern(query),
 		Limit:       20,
 	})
 	if err != nil {
@@ -46,7 +46,7 @@ func (s *SearchService) GlobalSearch(query string) (*SearchResult, error) {
 
 	// Search transactions by description
 	txRows, err := s.queries.ListTransactions(ctx(), generated.ListTransactionsParams{
-		Description: query,
+		Description: likePattern(query),
 		Limit:       20,
 		Offset:      0,
 	})
@@ -55,18 +55,13 @@ func (s *SearchService) GlobalSearch(query string) (*SearchResult, error) {
 	}
 	transactions := make([]model.Transaction, len(txRows))
 	for i, r := range txRows {
-		transactions[i] = model.Transaction{
-			ID:          r.ID,
-			Date:        r.Date,
-			Description: r.Description,
-			Status:      r.Status,
-		}
+		transactions[i] = *toModelTransaction(r, nil, nil)
 	}
 
 	// Search tags
 	tagRows, err := s.queries.SearchTags(ctx(), generated.SearchTagsParams{
-		Key:   query,
-		Value: query,
+		Key:   likePattern(query),
+		Value: likePattern(query),
 	})
 	if err != nil {
 		return nil, model.NewInternalError("failed to search tags: " + err.Error())

@@ -6,6 +6,8 @@ package generated
 
 import (
 	"database/sql"
+
+	"github.com/shopspring/decimal"
 )
 
 type Account struct {
@@ -50,12 +52,12 @@ type ExchangeRate struct {
 }
 
 type Posting struct {
-	ID            int64  `json:"id"`
-	TransactionID int64  `json:"transaction_id"`
-	AccountID     int64  `json:"account_id"`
-	Currency      string `json:"currency"`
-	Amount        string `json:"amount"`
-	CreatedAt     string `json:"created_at"`
+	ID            int64           `json:"id"`
+	TransactionID int64           `json:"transaction_id"`
+	AccountID     int64           `json:"account_id"`
+	Currency      string          `json:"currency"`
+	Amount        decimal.Decimal `json:"amount"`
+	CreatedAt     string          `json:"created_at"`
 }
 
 type RecurringTemplate struct {

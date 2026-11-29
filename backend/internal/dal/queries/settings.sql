@@ -1,6 +1,3 @@
--- name: GetSetting :one
-SELECT * FROM settings WHERE key = ?;
-
 -- name: GetAllSettings :many
 SELECT * FROM settings ORDER BY key ASC;
 

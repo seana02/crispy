@@ -137,6 +137,7 @@ export function StyledList<T>(props: StyledListProps<T>) {
                         </div>
                     </div>
                 </Show>
+                <div class="spacer" />
                 <Show when={props.filterControls}>
                     <div class="styled-list-filters">{props.filterControls}</div>
                 </Show>

@@ -18,6 +18,13 @@ type BudgetService struct {
 	exchangeRateSvc *ExchangeRateService
 }
 
+type postingWithContext struct {
+	transactionID int64
+	amount        string
+	currency      string
+	date          string
+}
+
 // NewBudgetService creates a new BudgetService.
 func NewBudgetService(db *sql.DB, exchangeRateSvc *ExchangeRateService) *BudgetService {
 	return &BudgetService{
@@ -25,6 +32,103 @@ func NewBudgetService(db *sql.DB, exchangeRateSvc *ExchangeRateService) *BudgetS
 		queries:         generated.New(db),
 		exchangeRateSvc: exchangeRateSvc,
 	}
+}
+
+// unused
+func (s *BudgetService) getPostingsForAccountInRange(accountID int64, dateFrom, dateTo string) ([]postingWithContext, error) {
+	query := `SELECT p.transaction_id, p.amount, p.currency, t.date
+              FROM postings p
+              JOIN transactions t ON t.id = p.transaction_id
+              WHERE p.account_id = ? AND t.date >= ? AND t.date <= ?`
+
+	rows, err := s.db.Query(query, accountID, dateFrom, dateTo)
+	if err != nil {
+		return nil, model.NewInternalError(fmt.Sprintf("failed to query postings for account %d: %v", accountID, err))
+	}
+	defer rows.Close()
+
+	var results []postingWithContext
+	for rows.Next() {
+		var p postingWithContext
+		if err := rows.Scan(&p.transactionID, &p.amount, &p.currency, &p.date); err != nil {
+			return nil, model.NewInternalError("failed to scan posting: " + err.Error())
+		}
+		results = append(results, p)
+	}
+	return results, rows.Err()
+}
+
+func (s *BudgetService) transactionHasAnyTag(transactionID int64, tags []generated.Tag) (bool, error) {
+	txTags, err := s.queries.GetTagsByTransaction(ctx(), transactionID)
+	if err != nil {
+		return false, model.NewInternalError("failed to get transaction tags: " + err.Error())
+	}
+	for _, tt := range txTags {
+		for _, bt := range tags {
+			if tt.ID == bt.ID {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func validateBudget(name, direction, period, targetAmount string, accountIDs []int64) error {
+	if name == "" {
+		return model.NewValidationError("budget name is required")
+	}
+	if direction != model.DirectionSpending && direction != model.DirectionSaving {
+		return model.NewValidationError("direction must be 'spending' or 'saving'")
+	}
+	if period != model.PeriodWeekly && period != model.PeriodMonthly && period != model.PeriodYearly {
+		return model.NewValidationError("period must be 'weekly', 'monthly', or 'yearly'")
+	}
+	if _, err := decimal.NewFromString(targetAmount); err != nil {
+		return model.NewValidationError("invalid target_amount: " + targetAmount)
+	}
+	if len(accountIDs) == 0 {
+		return model.NewValidationError("at least one account must be specified")
+	}
+	return nil
+}
+
+func (s *BudgetService) getBudgetDetails(budgetRow generated.Budget) (*model.Budget, error) {
+	accounts, err := s.queries.GetBudgetAccounts(ctx(), budgetRow.ID)
+	if err != nil {
+		return nil, model.NewInternalError("failed to get budget accounts: " + err.Error())
+	}
+
+	tags, err := s.queries.GetBudgetTags(ctx(), budgetRow.ID)
+	if err != nil {
+		return nil, model.NewInternalError("failed to get budget tags: " + err.Error())
+	}
+
+	accountIDs := make([]int64, len(accounts))
+	accountNames := make([]string, len(accounts))
+	for i, a := range accounts {
+		accountIDs[i] = a.ID
+		accountNames[i] = a.FullName
+	}
+
+	tagIDs := make([]int64, len(tags))
+	for i, t := range tags {
+		tagIDs[i] = t.ID
+	}
+
+	amt, _ := decimal.NewFromString(budgetRow.TargetAmount)
+	return &model.Budget{
+		ID:           budgetRow.ID,
+		Name:         budgetRow.Name,
+		Direction:    budgetRow.Direction,
+		Period:       budgetRow.Period,
+		Currency:     budgetRow.Currency,
+		TargetAmount: model.StringDecimal{Decimal: amt},
+		CreatedAt:    budgetRow.CreatedAt,
+		UpdatedAt:    budgetRow.UpdatedAt,
+		AccountIDs:   accountIDs,
+		AccountNames: accountNames,
+		TagIDs:       tagIDs,
+	}, nil
 }
 
 // CreateBudget creates a new budget.
@@ -82,48 +186,9 @@ func (s *BudgetService) CreateBudget(name, direction, period, currency, targetAm
 func (s *BudgetService) GetBudget(id int64) (*model.Budget, error) {
 	row, err := s.queries.GetBudget(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("budget", id)
-		}
-		return nil, model.NewInternalError("failed to get budget: " + err.Error())
+		return nil, getError(err, "budget", id)
 	}
-
-	accounts, err := s.queries.GetBudgetAccounts(ctx(), id)
-	if err != nil {
-		return nil, model.NewInternalError("failed to get budget accounts: " + err.Error())
-	}
-
-	tags, err := s.queries.GetBudgetTags(ctx(), id)
-	if err != nil {
-		return nil, model.NewInternalError("failed to get budget tags: " + err.Error())
-	}
-
-	accountIDs := make([]int64, len(accounts))
-	accountNames := make([]string, len(accounts))
-	for i, a := range accounts {
-		accountIDs[i] = a.ID
-		accountNames[i] = a.FullName
-	}
-
-	tagIDs := make([]int64, len(tags))
-	for i, t := range tags {
-		tagIDs[i] = t.ID
-	}
-
-	amt, _ := decimal.NewFromString(row.TargetAmount)
-	return &model.Budget{
-		ID:           row.ID,
-		Name:         row.Name,
-		Direction:    row.Direction,
-		Period:       row.Period,
-		Currency:     row.Currency,
-		TargetAmount: model.StringDecimal{Decimal: amt},
-		CreatedAt:    row.CreatedAt,
-		UpdatedAt:    row.UpdatedAt,
-		AccountIDs:   accountIDs,
-		AccountNames: accountNames,
-		TagIDs:       tagIDs,
-	}, nil
+	return s.getBudgetDetails(row)
 }
 
 // ListBudgets returns all budgets.
@@ -135,7 +200,7 @@ func (s *BudgetService) ListBudgets() ([]model.Budget, error) {
 
 	budgets := make([]model.Budget, len(rows))
 	for i, r := range rows {
-		b, err := s.GetBudget(r.ID)
+		b, err := s.getBudgetDetails(r)
 		if err != nil {
 			return nil, err
 		}
@@ -152,10 +217,7 @@ func (s *BudgetService) UpdateBudget(id int64, name, direction, period, currency
 
 	_, err := s.queries.GetBudget(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("budget", id)
-		}
-		return nil, model.NewInternalError("failed to get budget: " + err.Error())
+		return nil, getError(err, "budget", id)
 	}
 
 	tx, err := s.db.Begin()
@@ -166,7 +228,7 @@ func (s *BudgetService) UpdateBudget(id int64, name, direction, period, currency
 
 	q := generated.New(tx)
 
-	_, err = q.UpdateBudget(ctx(), generated.UpdateBudgetParams{
+	b, err := q.UpdateBudget(ctx(), generated.UpdateBudgetParams{
 		Name:         name,
 		Direction:    direction,
 		Period:       period,
@@ -210,17 +272,14 @@ func (s *BudgetService) UpdateBudget(id int64, name, direction, period, currency
 	}
 
 	slog.Info("budget updated", "id", id)
-	return s.GetBudget(id)
+	return s.getBudgetDetails(b)
 }
 
 // DeleteBudget deletes a budget.
 func (s *BudgetService) DeleteBudget(id int64) error {
 	_, err := s.queries.GetBudget(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return model.NewNotFoundError("budget", id)
-		}
-		return model.NewInternalError("failed to get budget: " + err.Error())
+		return getError(err, "budget", id)
 	}
 
 	if err := s.queries.DeleteBudget(ctx(), id); err != nil {
@@ -304,68 +363,4 @@ func (s *BudgetService) ComputeBudgetCurrent(budgetID int64, dateFrom, dateTo st
 	percent := total.DivRound(budget.TargetAmount.Decimal, 4).Mul(decimal.New(100, 0))
 
 	return model.StringDecimal{Decimal: total}, model.StringDecimal{Decimal: percent}, nil
-}
-
-type postingWithContext struct {
-	transactionID int64
-	amount        string
-	currency      string
-	date          string
-}
-
-func (s *BudgetService) getPostingsForAccountInRange(accountID int64, dateFrom, dateTo string) ([]postingWithContext, error) {
-	query := `SELECT p.transaction_id, p.amount, p.currency, t.date
-              FROM postings p
-              JOIN transactions t ON t.id = p.transaction_id
-              WHERE p.account_id = ? AND t.date >= ? AND t.date <= ?`
-
-	rows, err := s.db.Query(query, accountID, dateFrom, dateTo)
-	if err != nil {
-		return nil, model.NewInternalError(fmt.Sprintf("failed to query postings for account %d: %v", accountID, err))
-	}
-	defer rows.Close()
-
-	var results []postingWithContext
-	for rows.Next() {
-		var p postingWithContext
-		if err := rows.Scan(&p.transactionID, &p.amount, &p.currency, &p.date); err != nil {
-			return nil, model.NewInternalError("failed to scan posting: " + err.Error())
-		}
-		results = append(results, p)
-	}
-	return results, rows.Err()
-}
-
-func (s *BudgetService) transactionHasAnyTag(transactionID int64, tags []generated.Tag) (bool, error) {
-	txTags, err := s.queries.GetTagsByTransaction(ctx(), transactionID)
-	if err != nil {
-		return false, model.NewInternalError("failed to get transaction tags: " + err.Error())
-	}
-	for _, tt := range txTags {
-		for _, bt := range tags {
-			if tt.ID == bt.ID {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
-}
-
-func validateBudget(name, direction, period, targetAmount string, accountIDs []int64) error {
-	if name == "" {
-		return model.NewValidationError("budget name is required")
-	}
-	if direction != model.DirectionSpending && direction != model.DirectionSaving {
-		return model.NewValidationError("direction must be 'spending' or 'saving'")
-	}
-	if period != model.PeriodWeekly && period != model.PeriodMonthly && period != model.PeriodYearly {
-		return model.NewValidationError("period must be 'weekly', 'monthly', or 'yearly'")
-	}
-	if _, err := decimal.NewFromString(targetAmount); err != nil {
-		return model.NewValidationError("invalid target_amount: " + targetAmount)
-	}
-	if len(accountIDs) == 0 {
-		return model.NewValidationError("at least one account must be specified")
-	}
-	return nil
 }

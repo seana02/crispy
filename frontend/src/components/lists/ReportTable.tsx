@@ -51,6 +51,7 @@ export function ReportTable<T>(props: ReportTableProps<T>) {
     };
 
     const colSpan = () => props.columns.length;
+    console.log(sortedData());
 
     return (
         <div class="report-table-container">

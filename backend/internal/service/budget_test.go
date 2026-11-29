@@ -160,11 +160,11 @@ func TestBudgetComputation(t *testing.T) {
 	txSvc.CreateTransaction("2026-10-05", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-50.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "50.00"},
-	}, nil)
+	}, nil, nil)
 	txSvc.CreateTransaction("2026-10-10", "Restaurant", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-30.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "30.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Compute the budget for October 2026
 	current, percent, err := budgetSvc.ComputeBudgetCurrent(budget.ID, "2026-10-01", "2026-10-31")
@@ -192,17 +192,17 @@ func TestBudgetComputation_WithTagFilter(t *testing.T) {
 	tx1, _ := txSvc.CreateTransaction("2026-10-05", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-50.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "50.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 
 	txSvc.CreateTransaction("2026-10-10", "Restaurant", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-30.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "30.00"},
-	}, nil)
+	}, nil, nil)
 
 	txSvc.CreateTransaction("2026-10-15", "Bus Ticket", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-10.00"},
 		{AccountID: transport.ID, Currency: "USD", Amount: "10.00"},
-	}, []TagInput{{Key: "trip", Value: "japan-2026"}})
+	}, []TagInput{{Key: "trip", Value: "japan-2026"}}, nil)
 
 	// Create budget with tag filter
 	budget, _ := budgetSvc.CreateBudget("Food Budget", "spending", "monthly", "USD", "100.00", []int64{food.ID}, []int64{tx1.Tags[0].ID})
@@ -235,19 +235,19 @@ func TestBudgetComputation_PeriodBoundary(t *testing.T) {
 	txSvc.CreateTransaction("2026-10-31", "Groceries Oct", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-20.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "20.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Create transaction on the first day of November (should be excluded)
 	txSvc.CreateTransaction("2026-11-01", "Groceries Nov", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-30.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "30.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Create transaction on the last day of September (should be excluded)
 	txSvc.CreateTransaction("2026-09-30", "Groceries Sep", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-10.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "10.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Compute the budget for October 2026
 	current, percent, err := budgetSvc.ComputeBudgetCurrent(budget.ID, "2026-10-01", "2026-10-31")
@@ -279,19 +279,19 @@ func TestBudgetComputation_AccountChildren(t *testing.T) {
 	txSvc.CreateTransaction("2026-10-05", "Groceries", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-50.00"},
 		{AccountID: food.ID, Currency: "USD", Amount: "50.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Create transaction against Shopping (child of Expenses)
 	txSvc.CreateTransaction("2026-10-10", "Book", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-30.00"},
 		{AccountID: shopping.ID, Currency: "USD", Amount: "30.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Create transaction against Online (grandchild of Expenses)
 	txSvc.CreateTransaction("2026-10-15", "Amazon", "posted", []PostingInput{
 		{AccountID: checking.ID, Currency: "USD", Amount: "-20.00"},
 		{AccountID: online.ID, Currency: "USD", Amount: "20.00"},
-	}, nil)
+	}, nil, nil)
 
 	// Compute the budget for October 2026
 	current, percent, err := budgetSvc.ComputeBudgetCurrent(budget.ID, "2026-10-01", "2026-10-31")

@@ -59,7 +59,7 @@ FROM postings p
  JOIN transactions t ON t.id = p.transaction_id
  JOIN accounts a ON a.id = p.account_id
 WHERE (?1 IS NULL or t.date >= ?1)
-  AND (?2 IS NULL or t.date >= ?2)
+  AND (?2 IS NULL or t.date <= ?2)
   AND (?3 IS NULL or p.transaction_id = ?3)
   AND (?4 IS NULL OR p.account_id = ?4)
   AND (?5 IS NULL OR a.account_type = ?5)

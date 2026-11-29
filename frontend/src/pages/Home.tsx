@@ -60,7 +60,7 @@ export default function Home() {
                 <div class="card">
                     <div class="label">Liabilities</div>
                     <div class="value liabilities">
-                        {formatCurrencyValue(balanceSheet()?.total_liab || '0')}
+                        {formatCurrencyValue(balanceSheet()?.total_liabilities || '0')}
                     </div>
                     <div class="footnote">Total liability accounts</div>
                 </div>

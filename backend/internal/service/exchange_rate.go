@@ -175,10 +175,7 @@ func (s *ExchangeRateService) ListRates(baseCurrency, quoteCurrency string, pg m
 func (s *ExchangeRateService) DeleteRate(id int64) error {
 	_, err := s.queries.GetExchangeRate(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return model.NewNotFoundError("exchange rate", id)
-		}
-		return model.NewInternalError("failed to get exchange rate: " + err.Error())
+		return getError(err, "exchange rate", id)
 	}
 
 	if err := s.queries.DeleteExchangeRate(ctx(), id); err != nil {

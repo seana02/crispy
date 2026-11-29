@@ -4,8 +4,8 @@ import { getBalanceSheet } from '../api/report';
 import { formatCurrency } from '../state/decimal';
 import { ReportTable, Column } from '../components/lists/ReportTable';
 import { todayLocalDate } from '../state/dates';
-import { BalanceSheetReport } from '../api/types';
 import './Report.css';
+import { A } from '@solidjs/router';
 
 export default function BalanceSheet() {
     const [date, setDate] = createSignal(todayLocalDate());
@@ -14,11 +14,15 @@ export default function BalanceSheet() {
     const [tagFilter, setTagFilter] = createSignal('');
     const [view, setView] = createSignal<'table' | 'chart'>('table');
 
-    const [report, { refetch }] = createResource<BalanceSheetReport>(() => {
-        const params: Record<string, any> = { date_from: date(), date_to: date(), depth: depth() };
-        if (tagFilter()) params.tag_filters = tagFilter();
-        return getBalanceSheet(params);
-    });
+    const [report, { refetch }] = createResource(
+        () => ({ date: date(), depth: depth(), tag: tagFilter() }),
+        ({ date, depth, tag }) => getBalanceSheet({
+            date_from: date,
+            date_to: date,
+            depth,
+            ...(tag ? { tag_filters: tag } : {}),
+        }),
+    );
 
     const rows = createMemo(() => {
         const data = report();
@@ -32,12 +36,14 @@ export default function BalanceSheet() {
         {
             key: 'name',
             label: 'Account',
-            render: (item) => <a class="account-link" href={`/accounts/${item.id}`}>{item.name}</a>,
+            render: (item) => <A class="account-link" href={`/accounts/${item.account_id}`}>{item.account_name}</A>,
+            sortable: true,
         },
         {
             key: 'row_type',
             label: 'Type',
             render: (item) => <span class={`account-type-badge ${item.row_type}`}>{item.row_type}</span>,
+            width: '100px',
         },
         {
             key: 'balance',
@@ -66,12 +72,12 @@ export default function BalanceSheet() {
                         </select>
                     </div>
                     <div class="report-field">
-                        <label>Depth</label>
-                        <input type="number" min="1" max="5" value={depth()} onInput={(e) => setDepth(Math.min(5, Math.max(1, parseInt(e.currentTarget.value) || 1)))} />
+                        <label for="report-field-depth">Depth</label>
+                        <input id="report-field-depth" type="number" min="1" max="5" value={depth()} onInput={(e) => setDepth(Math.min(5, Math.max(1, parseInt(e.currentTarget.value) || 1)))} />
                     </div>
                     <div class="report-field">
-                        <label>Tag Filter</label>
-                        <input type="text" placeholder="key:value" value={tagFilter()} onInput={(e) => setTagFilter(e.currentTarget.value)} />
+                        <label for="report-field-tag">Tag Filter</label>
+                        <input id="report-field-tag" type="text" placeholder="key:value" value={tagFilter()} onInput={(e) => setTagFilter(e.currentTarget.value)} />
                     </div>
                 </div>
                 <div class="report-controls-right">
@@ -84,25 +90,28 @@ export default function BalanceSheet() {
                 </div>
             </div>
 
-            <Show when={!report.loading && report()} fallback={<div class="report-loading">Loading balance sheet...</div>}>
-                <div class="report-summary">
-                    <div class="summary-card">
-                        <div class="summary-label">Total Assets</div>
-                        <div class="summary-value assets">{formatCurrency(report()?.total_assets ?? '0', 'USD')}</div>
-                    </div>
-                    <div class="summary-card">
-                        <div class="summary-label">Total Liabilities</div>
-                        <div class="summary-value liabilities">{formatCurrency(report()?.total_liab ?? '0', 'USD')}</div>
-                    </div>
-                    <div class="summary-card">
-                        <div class="summary-label">Net Worth</div>
-                        <div class="summary-value net-worth">{formatCurrency(report()?.net_worth ?? '0', 'USD')}</div>
-                    </div>
-                </div>
-
-                <Show when={view() === 'table'} fallback={<div class="chart-placeholder"><p>Chart view coming soon</p><p>This will display interactive charts for your balance sheet data</p></div>}>
-                    <ReportTable data={rows()} columns={columns} emptyMessage="No accounts found" />
-                </Show>
+            <Show when={report()} fallback={<div class="report-loading">Loading balance sheet...</div>}>
+                {(r) => (
+                    <>
+                        <div class="report-summary">
+                            <div class="summary-card">
+                                <div class="summary-label">Total Assets</div>
+                                <div class="summary-value assets">{formatCurrency(r().total_assets ?? '0', 'USD')}</div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-label">Total Liabilities</div>
+                                <div class="summary-value liabilities">{formatCurrency(r().total_liabilities ?? '0', 'USD')}</div>
+                            </div>
+                            <div class="summary-card">
+                                <div class="summary-label">Net Worth</div>
+                                <div class="summary-value net-worth">{formatCurrency(r().net_worth ?? '0', 'USD')}</div>
+                            </div>
+                        </div>
+                        <Show when={view() === 'table'} fallback={<div class="chart-placeholder"><p>Chart view coming soon</p><p>This will display interactive charts for your balance sheet data</p></div>}>
+                            <ReportTable data={rows()} sorting={{ key: 'account_name', direction: 'asc' }} columns={columns} emptyMessage="No accounts found" />
+                        </Show>
+                    </>
+                )}
             </Show>
         </div>
     );

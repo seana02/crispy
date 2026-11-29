@@ -24,7 +24,7 @@ func createTransactionHandler(svc *service.TransactionService) http.HandlerFunc 
 			return
 		}
 
-		transaction, err := svc.CreateTransaction(req.Date, req.Description, req.Status, req.Postings, req.Tags)
+		transaction, err := svc.CreateTransaction(req.Date, req.Description, req.Status, req.Postings, req.Tags, nil)
 		if err != nil {
 			writeError(w, err)
 			return

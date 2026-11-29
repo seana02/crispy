@@ -142,10 +142,7 @@ func (s *RecurringService) CreateTemplate(
 func (s *RecurringService) GetTemplate(id int64) (*model.RecurringTemplate, error) {
 	row, err := s.queries.GetRecurringTemplate(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("recurring template", id)
-		}
-		return nil, model.NewInternalError("failed to get template: " + err.Error())
+		return nil, getError(err, "template", id)
 	}
 
 	postingRows, err := s.queries.GetTemplatePostingsWithAccounts(ctx(), id)
@@ -191,10 +188,7 @@ func (s *RecurringService) UpdateTemplate(
 
 	_, err := s.queries.GetRecurringTemplate(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, model.NewNotFoundError("recurring template", id)
-		}
-		return nil, model.NewInternalError("failed to get template: " + err.Error())
+		return nil, getError(err, "template", id)
 	}
 
 	tx, err := s.db.Begin()
@@ -280,10 +274,7 @@ func (s *RecurringService) UpdateTemplate(
 func (s *RecurringService) DeleteTemplate(id int64) error {
 	_, err := s.queries.GetRecurringTemplate(ctx(), id)
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return model.NewNotFoundError("recurring template", id)
-		}
-		return model.NewInternalError("failed to get template: " + err.Error())
+		return getError(err, "template", id)
 	}
 
 	if err := s.queries.DeleteRecurringTemplate(ctx(), id); err != nil {
@@ -422,6 +413,7 @@ func (s *RecurringService) generateForTemplate(tmpl generated.RecurringTemplate,
 			tmpl.Status,
 			postingInputs,
 			tagInputs,
+			&tmpl.ID,
 		)
 		if err != nil {
 			return count, fmt.Errorf("failed to create transaction for date %s: %w", current.Format("2006-01-02"), err)

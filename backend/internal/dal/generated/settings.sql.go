@@ -36,17 +36,6 @@ func (q *Queries) GetAllSettings(ctx context.Context) ([]Setting, error) {
 	return items, nil
 }
 
-const getSetting = `-- name: GetSetting :one
-SELECT "key", value FROM settings WHERE key = ?
-`
-
-func (q *Queries) GetSetting(ctx context.Context, key string) (Setting, error) {
-	row := q.db.QueryRowContext(ctx, getSetting, key)
-	var i Setting
-	err := row.Scan(&i.Key, &i.Value)
-	return i, err
-}
-
 const upsertSetting = `-- name: UpsertSetting :exec
 INSERT INTO settings (key, value) VALUES (?, ?)
 ON CONFLICT(key) DO UPDATE SET value = excluded.value

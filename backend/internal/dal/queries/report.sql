@@ -36,3 +36,4 @@ WHERE tx.date >= ? AND tx.date <= ?
   AND tg.key = ?
 GROUP BY tg.value, p.currency
 ORDER BY SUM(p.amount) DESC;
+

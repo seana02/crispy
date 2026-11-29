@@ -231,13 +231,19 @@ func (q *Queries) RemoveTransactionTags(ctx context.Context, transactionID int64
 
 const searchTags = `-- name: SearchTags :many
 SELECT id, "key", value FROM tags
-WHERE key LIKE ? ESCAPE '\' OR value LIKE ?
+WHERE (?1 IS NULL OR key LIKE ?1)
+  AND (?2 IS NULL OR key LIKE ?2)
 ORDER BY key ASC, value ASC
 LIMIT 20
 `
 
-func (q *Queries) SearchTags(ctx context.Context, key string) ([]Tag, error) {
-	rows, err := q.db.QueryContext(ctx, searchTags, key)
+type SearchTagsParams struct {
+	Key   interface{} `json:"key"`
+	Value interface{} `json:"value"`
+}
+
+func (q *Queries) SearchTags(ctx context.Context, arg SearchTagsParams) ([]Tag, error) {
+	rows, err := q.db.QueryContext(ctx, searchTags, arg.Key, arg.Value)
 	if err != nil {
 		return nil, err
 	}

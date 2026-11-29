@@ -158,7 +158,7 @@ export interface BalanceSheetReport {
     asset_rows: BalanceSheetRow[];
     liability_rows: BalanceSheetRow[];
     total_assets: string;
-    total_liab: string;
+    total_liabilities: string;
     net_worth?: string;
     comparison_date?: string;
     comparison_net_worth?: string;
@@ -180,7 +180,7 @@ export interface IncomeStatementReport {
     revenue_rows: IncomeStatementRow[];
     expense_rows: IncomeStatementRow[];
     total_revenue: string;
-    total_expense: string;
+    total_expenses: string;
     net_income: string;
     period_start: string;
     period_end: string;
