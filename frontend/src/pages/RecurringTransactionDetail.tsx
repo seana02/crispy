@@ -1,145 +1,168 @@
-import { createMemo, createSignal, Show, For } from 'solid-js';
+import { createResource, createSignal, Show, For, Match, Switch } from 'solid-js';
 import { useParams, useNavigate, A } from '@solidjs/router';
-import { createResource } from 'solid-js';
 import { getRecurringTemplate, deleteRecurringTemplate, previewSchedule } from '../api/recurring';
-import { RecurringTemplate, TemplatePosting } from '../api/types';
-import { DatePicker } from '../components/forms/DatePicker';
 import { ConfirmDialog } from '../components/layout/ConfirmDialog';
-import { todayLocalDate } from '../state/dates';
+import { SchedulePreview } from '../components/lists/SchedulePreview';
+import { describeSchedule } from '../state/recurring';
 import { formatCurrency } from '../state/decimal';
+import './RecurringTransactionDetail.css';
 
-type ScheduleType = 'every_n_days' | 'every_n_weeks' | 'every_n_months' | 'monthly_on_day';
+const UPCOMING_COUNT = 8;
 
 export default function RecurringTransactionDetail() {
     const params = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const isNew = params.id === 'new';
 
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = createSignal(false);
+    const [deleteError, setDeleteError] = createSignal<string | null>(null);
 
-    const [templateResource] = createResource(() => isNew ? null : getRecurringTemplate(params.id));
-    const template = createMemo(() => templateResource());
+    const [template] = createResource(() => params.id, getRecurringTemplate);
 
-    // Schedule preview
-    const [previewDates, setPreviewDates] = createSignal<string[]>([]);
-    const [scheduleType, setScheduleType] = createSignal<ScheduleType>('every_n_months');
-    const [intervalN, setIntervalN] = createSignal(1);
-    const [dayOfMonth, setDayOfMonth] = createSignal<number | null>(null);
-    const [startDate, setStartDate] = createSignal(todayLocalDate());
-    const [endDate, setEndDate] = createSignal('');
+    // The backend generates the next transaction one step after last_generated_date (or on
+    // start_date if nothing has been generated yet), so preview from there. The preview
+    // always includes its own start date as the first entry, which is already generated
+    // when last_generated_date is set, so drop it.
+    const [upcoming] = createResource(
+        () => (template.state === 'ready' ? template() : undefined),
+        async (t) => {
+            const skipFirst = !!t.last_generated_date;
+            const result = await previewSchedule({
+                schedule_type: t.schedule_type,
+                interval_n: t.interval_n,
+                day_of_month: t.day_of_month,
+                start_date: t.last_generated_date ?? t.start_date,
+                end_date: t.end_date,
+                count: UPCOMING_COUNT + (skipFirst ? 1 : 0),
+            });
+            const dates = result.scheduled_dates ?? [];
+            return skipFirst ? dates.slice(1) : dates;
+        },
+    );
+    const upcomingDates = () => (upcoming.error ? [] : (upcoming() ?? []));
 
-    const handlePreview = async () => {
-        const dates = await previewSchedule({
-            schedule_type: scheduleType(),
-            interval_n: intervalN(),
-            day_of_month: dayOfMonth(),
-            start_date: startDate(),
-            end_date: endDate() || null,
-            count: 8,
-        });
-        setPreviewDates(dates.scheduled_dates ?? []);
-    };
+    const handleDelete = async () => {
+        setDeleteError(null);
+        try {
+            await deleteRecurringTemplate(params.id);
+            setIsDeleteDialogOpen(false);
+            navigate('/recurring');
+        } catch (e: any) {
+            setDeleteError(e?.message ?? 'Failed to delete recurring transaction.');
+        }
+    }
 
-    const handleDelete = () => {
-        if (!isNew) deleteRecurringTemplate(params.id).then(() => navigate('/recurring'));
-    };
-
+    const closeDeleteDialog = () => {
+        setIsDeleteDialogOpen(false);
+        setDeleteError(null);
+    }
     return (
-        <div class="page">
-            <div class="page-header">
-                <h1>{isNew ? 'New Recurring Transaction' : 'Recurring Transaction'}</h1>
-                <div style="display: flex; gap: 8px">
-                    <Show when={!isNew}>
-                        <button class="btn btn-danger" onClick={() => setIsDeleteDialogOpen(true)}>Delete</button>
-                    </Show>
-                    <button class="btn btn-secondary" onClick={() => navigate('/recurring')}>Back</button>
-                </div>
-            </div>
-
-            <Show when={!isNew && template()} fallback={isNew ? null : <p style="color: var(--color-text-secondary)">Loading...</p>}>
-                {(t) => (
-                    <div class="card" style="display: flex; flex-direction: column; gap: 12px">
-                        <div>
-                            <div style="font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px">Description</div>
-                            <div style="font-size: 16px; color: var(--color-text-primary)">{t().description}</div>
-                        </div>
-                        <div>
-                            <div style="font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px">Schedule</div>
-                            <div style="color: var(--color-text-primary)">{t().schedule_type.replace(/_/g, ' ')} · every {t().interval_n}{t().day_of_month ? ` on day ${t().day_of_month}` : ''}</div>
-                        </div>
-                        <div>
-                            <div style="font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px">Period</div>
-                            <div style="color: var(--color-text-primary)">{t().start_date} → {t().end_date ?? 'indefinite'}</div>
-                        </div>
-                        <Show when={t().postings.length > 0}>
-                            <div>
-                                <div style="font-size: 12px; color: var(--color-text-secondary); margin-bottom: 8px">Postings</div>
-                                <For each={t().postings}>
-                                    {(p) => (
-                                        <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--color-border)">
-                                            <A class="account-link" href={`/accounts/${p.account_id}`}>{p.account_id}</A>
-                                            <span class="amount">{formatCurrency(p.amount, p.currency)}</span>
-                                        </div>
-                                    )}
-                                </For>
+        <div class="recurring-detail">
+            <Switch fallback={<p class="recurring-detail-muted">Loading...</p>}>
+                <Match when={template.error}>
+                    <div class="recurring-detail-error">
+                        {template.error?.message ?? 'Failed to load recurring transaction.'}
+                    </div>
+                    <div class="recurring-detail-actions">
+                        <button class="btn btn-secondary" onClick={() => navigate('/recurring')}>Back</button>
+                    </div>
+                </Match>
+                <Match when={template()}>
+                    {(t) => (
+                        <>
+                            <div class="recurring-detail-header">
+                                <h1 class="recurring-detail-title">
+                                    {t().description}
+                                    <span class={`status-badge ${t().is_active ? 'posted' : 'pending'}`}>
+                                        {t().is_active ? 'Active' : 'Paused'}
+                                    </span>
+                                </h1>
+                                <div class="recurring-detail-actions">
+                                    <button class="btn btn-primary" onClick={() => navigate(`/recurring/${t().id}/edit`)}>Edit</button>
+                                    <button class="btn btn-danger" onClick={() => setIsDeleteDialogOpen(true)}>Delete</button>
+                                    <button class="btn btn-secondary" onClick={() => navigate('/recurring')}>Back</button>
+                                </div>
                             </div>
-                        </Show>
-                    </div>
-                )}
-            </Show>
+                            <div class="recurring-detail-stats">
+                                <div class="recurring-detail-stat">
+                                    <div class="recurring-detail-label">Schedule</div>
+                                    <div class="recurring-detail-value">{describeSchedule(t())}</div>
+                                </div>
+                                <div class="recurring-detail-stat">
+                                    <div class="recurring-detail-label">Period</div>
+                                    <div class="recurring-detail-value">{t().start_date} → {t().end_date ?? 'ongoing'}</div>
+                                </div>
+                                <div class="recurring-detail-stat">
+                                    <div class="recurring-detail-label">Last generated</div>
+                                    <div class="recurring-detail-value">{t().last_generated_date ?? 'Not yet'}</div>
+                                </div>
+                                <div class="recurring-detail-stat">
+                                    <div class="recurring-detail-label">Generated as</div>
+                                    <div class="recurring-detail-value">
+                                        <span class={`status-badge ${t().status}`}>{t().status}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="recurring-detail-card">
+                                <div class="recurring-detail-label">Tags</div>
+                                <Show
+                                    when={(t().tags ?? []).length > 0}
+                                    fallback={<span class="recurring-detail-muted">No tags</span>}
+                                >
+                                    <div class="recurring-detail-tags">
+                                        <For each={t().tags}>
+                                            {(tag) => (
+                                                <a class="tag-chip" href={`/tags/${encodeURIComponent(tag.key)}/${encodeURIComponent(tag.value)}`}>
+                                                    {tag.key}:{tag.value}
+                                                </a>
+                                            )}
+                                        </For>
+                                    </div>
+                                </Show>
+                            </div>
+                            <div class="recurring-detail-card">
+                                <h3>Postings</h3>
+                                <div class="recurring-detail-postings">
+                                    <For each={t().postings ?? []}>
+                                        {(posting) => (
+                                            <div class="recurring-detail-posting">
+                                                <a class="recurring-detail-posting-account" href={`/accounts/${posting.account_id}`}>
+                                                    {posting.account_full_name || posting.account_id}
+                                                </a>
+                                                <span class="amount">{formatCurrency(posting.amount, posting.currency)}</span>
+                                            </div>
+                                        )}
+                                    </For>
+                                </div>
+                            </div>
 
-            <div class="card">
-                <h3 style="margin: 0 0 16px; font-size: 16px; color: var(--color-text-primary)">Schedule Preview</h3>
-                <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px">
-                    <div style="display: flex; flex-direction: column; gap: 4px">
-                        <label style="font-size: 12px; color: var(--color-text-secondary)">Schedule Type</label>
-                        <select style="padding: 8px 12px; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text-primary); font-family: var(--font-family)" value={scheduleType()} onChange={(e) => setScheduleType(e.currentTarget.value as ScheduleType)}>
-                            <option value="every_n_days">Every N Days</option>
-                            <option value="every_n_weeks">Every N Weeks</option>
-                            <option value="every_n_months">Every N Months</option>
-                            <option value="monthly_on_day">Monthly on Day</option>
-                        </select>
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 4px">
-                        <label style="font-size: 12px; color: var(--color-text-secondary)">Interval (N)</label>
-                        <input type="number" min="1" style="padding: 8px 12px; width: 80px; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text-primary); font-family: var(--font-family)" value={intervalN()} onInput={(e) => setIntervalN(parseInt(e.currentTarget.value) || 1)} />
-                    </div>
-                    <Show when={scheduleType() === 'monthly_on_day'}>
-                        <div style="display: flex; flex-direction: column; gap: 4px">
-                            <label style="font-size: 12px; color: var(--color-text-secondary)">Day of Month</label>
-                            <input type="number" min="1" max="31" style="padding: 8px 12px; width: 80px; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: var(--color-text-primary); font-family: var(--font-family)" value={dayOfMonth() ?? ''} onInput={(e) => setDayOfMonth(parseInt(e.currentTarget.value) || null)} />
-                        </div>
-                    </Show>
-                    <div style="display: flex; flex-direction: column; gap: 4px">
-                        <label style="font-size: 12px; color: var(--color-text-secondary)">Start Date</label>
-                        <DatePicker value={startDate()} onChange={setStartDate} />
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 4px">
-                        <label style="font-size: 12px; color: var(--color-text-secondary)">End Date (optional)</label>
-                        <DatePicker value={endDate()} onChange={setEndDate} />
-                    </div>
-                    <button class="btn btn-primary" onClick={handlePreview}>Preview Dates</button>
-                </div>
-
-                <Show when={previewDates().length > 0}>
-                    <div>
-                        <div style="font-size: 12px; color: var(--color-text-secondary); margin-bottom: 8px">Next {previewDates().length} occurrences:</div>
-                        <For each={previewDates()}>
-                            {(d) => <div style="padding: 4px 0; color: var(--color-text-primary); font-family: var(--font-family-mono); font-size: 13px">{d}</div>}
-                        </For>
-                    </div>
-                </Show>
-            </div>
+                            <div class="recurring-detail-card">
+                                <h3>Upcoming</h3>
+                                <Show when={!t().is_active}>
+                                    <p class="recurring-detail-muted recurring-detail-note">
+                                        This template is paused, so none of these dates will be generated until it is reactivated.
+                                    </p>
+                                </Show>
+                                <SchedulePreview
+                                    dates={upcomingDates()}
+                                    loading={upcoming.loading}
+                                    emptyMessage={upcoming.error ? 'Could not load the schedule preview.' : 'No upcoming occurrences.'}
+                                />
+                            </div>
+                        </>
+                    )}
+                </Match>
+            </Switch>
 
             <ConfirmDialog
                 isOpen={isDeleteDialogOpen()}
-                title="Delete Template"
-                message="Are you sure you want to delete this recurring template?"
+                title="Delete Recurring Transaction"
+                message="Are you sure you want to delete this recurring transaction? Transactions it already generated are kept."
                 variant="danger"
                 confirmText="Delete"
                 cancelText="Cancel"
+                error={deleteError()}
                 onConfirm={handleDelete}
-                onCancel={() => setIsDeleteDialogOpen(false)}
+                onCancel={closeDeleteDialog}
             />
         </div>
     );

@@ -1,5 +1,5 @@
 import { createSignal, createMemo, JSX } from 'solid-js';
-import { A, RouteSectionProps, useLocation } from '@solidjs/router';
+import { A, RouteSectionProps, useLocation, useNavigate } from '@solidjs/router';
 import { Breadcrumbs } from './Breadcrumbs';
 import { House, Wallet, Banknote, PiggyBank, ChartLine, Tag, Calendar, BanknoteCheck, BanknoteArrowUp, Settings } from "lucide-solid";
 import './Layout.css';
@@ -99,6 +99,8 @@ const Sidebar = () => {
 };
 
 const TopBar = () => {
+    const navigate = useNavigate();
+
     const [isSearchExpanded, setIsSearchExpanded] = createSignal(false);
     const [searchQuery, setSearchQuery] = createSignal('');
     const location = useLocation();
@@ -149,7 +151,7 @@ const TopBar = () => {
                 </div>
             </div>
             <div class="top-bar-right">
-                <button class="btn btn-primary">+ New Transaction</button>
+                <button class="btn btn-primary" onClick={() => navigate('/transactions/new')}>+ New Transaction</button>
             </div>
         </header>
     );

@@ -21,6 +21,7 @@
   .brand {
     font-size: 20px;
     font-weight: 700;
+    margin-left: 3px;
     color: var(--color-primary);
     white-space: nowrap;
     overflow: hidden;

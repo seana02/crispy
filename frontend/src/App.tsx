@@ -18,6 +18,7 @@ import RecurringTransactions from './pages/RecurringTransactions';
 import RecurringTransactionDetail from './pages/RecurringTransactionDetail';
 import ExchangeRates from './pages/ExchangeRates';
 import Settings from './pages/Settings';
+import RecurringTransactionFormPage from '~/pages/RecurringTransactionFormPage';
 
 const App = () => {
   return (
@@ -52,7 +53,8 @@ const App = () => {
 
       {/* Recurring */}
       <Route path="/recurring" component={RecurringTransactions} />
-      <Route path="/recurring/new" component={RecurringTransactionDetail} />
+      <Route path="/recurring/new" component={RecurringTransactionFormPage} />
+      <Route path="/recurring/:id/edit" component={RecurringTransactionFormPage} />
       <Route path="/recurring/:id" component={RecurringTransactionDetail} />
 
       {/* Exchange Rates */}

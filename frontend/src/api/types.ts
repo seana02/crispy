@@ -59,11 +59,14 @@ export interface ExchangeRate {
     created_at: string;
 }
 
+// Mirrors model.Schedule* constants in backend/internal/model/model.go
+export type ScheduleType = 'every_n_days' | 'every_n_weeks' | 'every_n_months' | 'monthly_on_day';
+
 export interface RecurringTemplate {
     id: string;
     description: string;
     status: string;
-    schedule_type: string;
+    schedule_type: ScheduleType;
     interval_n: number;
     day_of_month: number | null;
     start_date: string;
@@ -83,6 +86,26 @@ export interface TemplatePosting {
     account_full_name: string;
     currency: string;
     amount: string;
+}
+
+// Request body for POST /recurring-templates. Unlike transactions, the backend does not
+// resolve `account_name` for template postings: every posting needs a real account_id
+// and a non-empty amount (no auto-inferred last posting).
+export interface RecurringTemplateInput {
+    description: string;
+    status: string;
+    schedule_type: ScheduleType;
+    interval_n: number;
+    day_of_month: number | null; // required for monthly_on_day, ignored otherwise
+    start_date: string;
+    end_date: string | null;
+    postings: PostingInput[];
+    tags: TagInput[];
+}
+
+// PUT /recurring-templates/{id} replaces the whole template; omitting is_active deactivates it.
+export interface RecurringTemplateUpdate extends RecurringTemplateInput {
+    is_active: boolean;
 }
 
 export interface WidgetConfig {

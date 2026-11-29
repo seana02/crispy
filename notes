@@ -1,7 +1,7 @@
 # Issues
 
 ## Dashboard
-- Net Worth, Assets, Liabilities totals are empty
+x Net Worth, Assets, Liabilities totals are empty
 - Widgets
 
 ## Accounts
@@ -42,10 +42,10 @@ x income statement doesn't compute anything
 - can't delete tags
 
 ## Recurring
-- New Recurring sends a GET request to /api/recurring-templates/undefined
+x New Recurring sends a GET request to /api/recurring-templates/undefined
 - Merge Monthly on Day with Every N Months
 - Add Day of Week to Every N Weeks
-- can't create
+x can't create
 
 ## Exchange Rates
 - can't edit

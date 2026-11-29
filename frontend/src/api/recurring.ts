@@ -1,5 +1,5 @@
 import { fetchApi } from './client';
-import { RecurringTemplate, TemplatePosting, PaginatedResult } from './types';
+import { RecurringTemplate, RecurringTemplateInput, RecurringTemplateUpdate, ScheduleType, PaginatedResult } from './types';
 
 export async function getRecurringTemplates(params?: {
   page?: number;
@@ -15,13 +15,7 @@ export async function getRecurringTemplate(id: string): Promise<RecurringTemplat
   return fetchApi<RecurringTemplate>(`/recurring-templates/${id}`);
 }
 
-export async function createRecurringTemplate(data: {
-  name: string;
-  frequency: string;
-  start_date: string;
-  end_date?: string;
-  postings: TemplatePosting[];
-}): Promise<RecurringTemplate> {
+export async function createRecurringTemplate(data: RecurringTemplateInput): Promise<RecurringTemplate> {
   return fetchApi<RecurringTemplate>('/recurring-templates', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -30,16 +24,10 @@ export async function createRecurringTemplate(data: {
 
 export async function updateRecurringTemplate(
   id: string,
-  data: {
-    name?: string;
-    frequency?: string;
-    start_date?: string;
-    end_date?: string;
-    postings?: TemplatePosting[];
-  }
+  data: RecurringTemplateUpdate
 ): Promise<RecurringTemplate> {
   return fetchApi<RecurringTemplate>(`/recurring-templates/${id}`, {
-    method: 'PATCH',
+    method: 'PUT',
     body: JSON.stringify(data),
   });
 }
@@ -50,21 +38,22 @@ export async function deleteRecurringTemplate(id: string): Promise<void> {
   });
 }
 
-export async function createTransactionFromTemplate(id: string): Promise<void> {
-  await fetchApi<void>(`/recurring-templates/${id}/execute`, {
+export async function generateDueTransactions(asOfDate: string): Promise<{ generated: number }> {
+  return fetchApi<{ generated: number }>('/recurring-templates/generate', {
     method: 'POST',
+    body: JSON.stringify({ as_of_date: asOfDate }),
   });
 }
 
 export async function previewSchedule(data: {
-  schedule_type: string;
+  schedule_type: ScheduleType;
   interval_n: number;
   day_of_month?: number | null;
   start_date: string;
   end_date?: string | null;
   count?: number;
-}): Promise<{ scheduled_dates: string[] }> {
-  return fetchApi<{ scheduled_dates: string[] }>('/recurring-templates/preview', {
+}): Promise<{ scheduled_dates: string[] | null }> {
+  return fetchApi<{ scheduled_dates: string[] | null }>('/recurring-templates/preview', {
     method: 'POST',
     body: JSON.stringify(data),
   });

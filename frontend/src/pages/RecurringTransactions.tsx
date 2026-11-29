@@ -5,6 +5,7 @@ import { getRecurringTemplates, deleteRecurringTemplate } from '../api/recurring
 import { RecurringTemplate } from '../api/types';
 import { ConfirmDialog } from '../components/layout/ConfirmDialog';
 import { formatDateDisplay } from '../state/dates';
+import { describeSchedule } from '../state/recurring';
 import { StyledList } from '../components/lists/StyledList';
 
 export default function RecurringTransactions() {
@@ -26,13 +27,9 @@ export default function RecurringTransactions() {
         if (id) deleteRecurringTemplate(id).then(() => { refetch(); setIsDeleteDialogOpen(false); setTemplateToDelete(null); });
     };
 
-    const scheduleSummary = (t: RecurringTemplate) => {
-        const type = t.schedule_type.replace(/_/g, ' ');
-        return `Every ${t.interval_n} ${type}${t.day_of_month ? ` on the ${t.day_of_month}th` : ''}`;
-    };
-
     const actions = [
         { label: 'View', onClick: (item: RecurringTemplate) => navigate(`/recurring/${item.id}`), variant: 'secondary' as const },
+        { label: 'Edit', onClick: (item: RecurringTemplate) => navigate(`/recurring/${item.id}/edit`), variant: 'secondary' as const },
         { label: 'Delete', onClick: (item: RecurringTemplate) => { setTemplateToDelete(item.id); setIsDeleteDialogOpen(true); }, variant: 'danger' as const },
     ];
 
@@ -51,7 +48,7 @@ export default function RecurringTransactions() {
                 renderRow={(t) => (
                     <div style="display: flex; flex-direction: column; gap: 4px">
                         <span style="font-weight: 500; color: var(--color-text-primary)">{t.description}</span>
-                        <span style="font-size: 13px; color: var(--color-text-secondary)">{scheduleSummary(t)}</span>
+                        <span style="font-size: 13px; color: var(--color-text-secondary)">{describeSchedule(t)}</span>
                         <div style="display: flex; gap: 8px; font-size: 12px; color: var(--color-text-secondary)">
                             <span>Start: {formatDateDisplay(t.start_date)}</span>
                             <Show when={t.end_date}><span>End: {formatDateDisplay(t.end_date!)}</span></Show>

@@ -1,0 +1,61 @@
+/* The page holds more than a transaction form (schedule + preview), so let it scroll
+   as a whole instead of squeezing the postings box into an inner scroll area. */
+.recurring-form {
+  overflow-y: auto;
+
+  & .postings-section {
+    flex: none;
+    min-height: auto;
+  }
+
+  & .posting-row-wrapper {
+    flex: none;
+    overflow: visible;
+    /* keep the account autocomplete dropdown from being clipped */
+  }
+
+  & .posting-row {
+    display: flex;
+    gap: 12px;
+    padding: 0;
+    border-bottom: none;
+  }
+}
+
+.recurring-number-field input {
+  width: 100px;
+}
+
+.recurring-preview {
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 24px;
+
+  & h3 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    color: var(--color-text-primary);
+  }
+}
+
+.recurring-hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.recurring-remove-posting {
+  padding: 8px;
+  min-width: 36px;
+}
+
+.recurring-add-posting {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.recurring-form-actions {
+  margin-top: 24px;
+}
