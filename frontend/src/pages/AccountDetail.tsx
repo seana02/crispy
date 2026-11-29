@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Show, For } from 'solid-js';
-import { useParams, useNavigate } from '@solidjs/router';
+import { useParams, useNavigate, A } from '@solidjs/router';
 import { createResource } from 'solid-js';
 import { getAccount, deleteAccount } from '../api/account';
 import { getTransactions } from '../api/transaction';
@@ -100,7 +100,7 @@ export default function AccountDetail() {
                                 <div class="tx-row">
                                     <div class="tx-row-info">
                                         <span class="tx-date">{tx.date}</span>
-                                        <a class="tx-desc" href={`/transactions/${tx.id}`}>{tx.description}</a>
+                                        <A class="tx-desc" href={`/transactions/${tx.id}`}>{tx.description}</A>
                                     </div>
                                     <span class="amount amount-positive">{displayAmount(tx)}</span>
                                 </div>

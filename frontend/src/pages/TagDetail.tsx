@@ -1,5 +1,5 @@
 import { createMemo, createSignal } from 'solid-js';
-import { useParams, useNavigate } from '@solidjs/router';
+import { useParams, useNavigate, A } from '@solidjs/router';
 import { createResource } from 'solid-js';
 import { getTransactions } from '../api/transaction';
 import { Transaction } from '../api/types';
@@ -46,7 +46,7 @@ export default function TagDetail() {
                     <div class="tx-row">
                         <div class="tx-row-info">
                             <span class="tx-date">{tx.date}</span>
-                            <a class="tx-desc" href={`/transactions/${tx.id}`}>{tx.description}</a>
+                            <A class="tx-desc" href={`/transactions/${tx.id}`}>{tx.description}</A>
                         </div>
                         <span class="amount amount-positive">{displayAmount(tx)}</span>
                     </div>

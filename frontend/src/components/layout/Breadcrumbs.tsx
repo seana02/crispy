@@ -1,3 +1,4 @@
+import { A } from '@solidjs/router';
 import { createMemo } from 'solid-js';
 
 interface BreadcrumbItem {
@@ -25,9 +26,9 @@ export function Breadcrumbs(props: BreadcrumbsProps) {
                         {item.active ? (
                             <span style="color: var(--color-text-primary); font-weight: 600;">{item.label}</span>
                         ) : (
-                            <a href={item.path || '#'} style="color: var(--color-text-secondary); text-decoration: none; transition: color 0.2s ease;">
+                            <A href={item.path || '#'} style="color: var(--color-text-secondary); text-decoration: none; transition: color 0.2s ease;">
                                 {item.label}
-                            </a>
+                            </A>
                         )}
                         {index < filteredItems().length - 1 && (
                             <span style="font-size: 12px; color: var(--color-text-secondary);">/</span>

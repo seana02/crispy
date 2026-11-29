@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Show, For, createEffect } from 'solid-js';
-import { useParams, useNavigate } from '@solidjs/router';
+import { useParams, useNavigate, A } from '@solidjs/router';
 import { createResource } from 'solid-js';
 import { getTransaction, deleteTransaction, updateTransaction } from '../api/transaction';
 import { formatCurrency, addDecimals } from '../state/decimal';
@@ -81,7 +81,7 @@ export default function TransactionDetail() {
                                 <div class="tags-row">
                                     <Show when={t().tags.length > 0} fallback={<span style="color: var(--color-text-secondary)">No tags</span>}>
                                         <For each={t().tags}>
-                                            {(tag) => <a class="tag-chip" href={`/tags/${tag.key}/${tag.value}`}>{tag.key}:{tag.value}</a>}
+                                            {(tag) => <A class="tag-chip" href={`/tags/${tag.key}/${tag.value}`}>{tag.key}:{tag.value}</A>}
                                         </For>
                                     </Show>
                                 </div>
@@ -96,9 +96,9 @@ export default function TransactionDetail() {
                                 <For each={t().postings}>
                                     {(posting) => (
                                         <div class="posting-row">
-                                            <a class="posting-account" href={`/accounts/${posting.account_id}`}>
+                                            <A class="posting-account" href={`/accounts/${posting.account_id}`}>
                                                 {posting.account_full_name || posting.account_id}
-                                            </a>
+                                            </A>
                                             <span class="amount">{formatCurrency(posting.amount, posting.currency)}</span>
                                         </div>
                                     )}
@@ -108,7 +108,7 @@ export default function TransactionDetail() {
 
                         <Show when={t().recurring_template_id}>
                             <p style="color: var(--color-text-secondary); font-size: 13px;">
-                                Generated from <a class="tag-chip" href={`/recurring/${t().recurring_template_id}`}>recurring template</a>
+                                Generated from <A class="tag-chip" href={`/recurring/${t().recurring_template_id}`}>recurring template</A>
                             </p>
                         </Show>
                     </>

@@ -1,5 +1,5 @@
 import { createMemo, createSignal } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
+import { A, useNavigate } from '@solidjs/router';
 import { createResource } from 'solid-js';
 import { getTags } from '../api/tags';
 import { Tag } from '../api/types';
@@ -33,9 +33,9 @@ export default function Tags() {
                 pagination={{ page: page(), perPage: perPage(), total: meta().total, totalPages: meta().totalPages, onPageChange: setPage, onPerPageChange: setPerPage }}
                 actions={actions}
                 renderRow={(tag) => (
-                    <a class="tag-chip" href={`/tags/${encodeURIComponent(tag.key)}/${encodeURIComponent(tag.value)}`}>
+                    <A class="tag-chip" href={`/tags/${encodeURIComponent(tag.key)}/${encodeURIComponent(tag.value)}`}>
                         {tag.key}:{tag.value}
-                    </a>
+                    </A>
                 )}
             />
         </div>

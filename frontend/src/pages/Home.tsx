@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Show } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
+import { A, useNavigate } from '@solidjs/router';
 import { createResource } from 'solid-js';
 import { getTransactions } from '../api/transaction';
 import { formatCurrency } from '../state/decimal';
@@ -82,7 +82,7 @@ export default function Home() {
                             {recentTransactions().map((tx) => (
                                 <div class="tx">
                                     <div style="flex: 1;">
-                                        <div class="desc">{tx.description}</div>
+                                        <A class="desc" href={`/transactions/${tx.id}`}>{tx.description}</A>
                                         <div class="date">{tx.date}</div>
                                     </div>
                                     <div class="amount">{tx.postings[0] ? formatCurrencyValue(tx.postings[0].amount, tx.postings[0].currency) : ''}</div>

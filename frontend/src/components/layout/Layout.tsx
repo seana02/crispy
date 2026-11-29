@@ -1,12 +1,8 @@
 import { createSignal, createMemo, JSX } from 'solid-js';
-import { RouteSectionProps, useLocation } from '@solidjs/router';
+import { A, RouteSectionProps, useLocation } from '@solidjs/router';
 import { Breadcrumbs } from './Breadcrumbs';
 import { House, Wallet, Banknote, PiggyBank, ChartLine, Tag, Calendar, BanknoteCheck, BanknoteArrowUp, Settings } from "lucide-solid";
 import './Layout.css';
-
-const A = (props: { href: string; class?: string; children?: any }) => {
-    return <a {...props as any} />;
-};
 
 const Sidebar = () => {
     const [isCollapsed, setIsCollapsed] = createSignal(false);
@@ -78,6 +74,7 @@ const Sidebar = () => {
             <A
                 class="nav-item"
                 href={item.path!}
+                end
             >
                 <span class="nav-icon">{item.icon}</span>
                 <span class="nav-text">{item.label}</span>
@@ -125,6 +122,7 @@ const TopBar = () => {
             });
         }
 
+        console.log("breadcrumbs", items);
         return items;
     });
 

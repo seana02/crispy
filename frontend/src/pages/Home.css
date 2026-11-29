@@ -88,6 +88,11 @@
             color: var(--color-text-primary);
             font-weight: 500;
             margin-bottom: 4px;
+            text-decoration: none;
+
+            &:hover {
+              color: var(--color-primary);
+            }
           }
 
           .date {

@@ -6,6 +6,7 @@ import { ReportTable, Column } from '../components/lists/ReportTable';
 import { todayLocalDate } from '../state/dates';
 import { IncomeStatementReport } from '../api/types';
 import './Report.css';
+import { A } from '@solidjs/router';
 
 export default function IncomeStatement() {
     const [periodStart, setPeriodStart] = createSignal(todayLocalDate());
@@ -33,7 +34,7 @@ export default function IncomeStatement() {
         {
             key: 'name',
             label: 'Account',
-            render: (item) => <a class="account-link" href={`/accounts/${item.account_id}`}>{item.account_name}</a>,
+            render: (item) => <A class="account-link" href={`/accounts/${item.account_id}`}>{item.account_name}</A>,
             sortable: true,
         },
         {

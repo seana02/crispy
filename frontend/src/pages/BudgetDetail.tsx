@@ -1,5 +1,5 @@
 import { createMemo, For, Show } from 'solid-js';
-import { useParams, useNavigate } from '@solidjs/router';
+import { useParams, useNavigate, A } from '@solidjs/router';
 import { createResource } from 'solid-js';
 import { getBudget, getBudgetSpending } from '../api/budget';
 import { formatCurrency } from '../state/decimal';
@@ -91,9 +91,9 @@ export default function BudgetDetail() {
                                         <For each={accounts()}>
                                             {a => (
                                                 <div class="budget-account-row">
-                                                    <a class="budget-account" href={`/accounts/${a.id}`}>
+                                                    <A class="budget-account" href={`/accounts/${a.id}`}>
                                                         {a.full_name || a.id}
-                                                    </a>
+                                                    </A>
                                                 </div>
                                             )}
                                         </For>

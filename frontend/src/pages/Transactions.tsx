@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
+import { A, useNavigate } from '@solidjs/router';
 import { createResource } from 'solid-js';
 import { getTransactions, deleteTransaction, updateTransaction } from '../api/transaction';
 import { Transaction } from '../api/types';
@@ -95,7 +95,7 @@ export default function Transactions() {
                     <div class="transaction-row">
                         <div class="transaction-row-main">
                             <span class="transaction-date">{tx.date}</span>
-                            <a class="transaction-description" href={`/transactions/${tx.id}`}>{tx.description}</a>
+                            <A class="transaction-description" href={`/transactions/${tx.id}`}>{tx.description}</A>
                         </div>
                         <span class="amount amount-positive">{displayAmount(tx)}</span>
                         {tx.status !== 'cleared' && (
