@@ -62,8 +62,27 @@ export default function TransactionFormPage() {
     const [activeAutocompleteRow, setActiveAutocompleteRow] = createSignal<number | null>(null);
     const [highlightedOptionIndex, setHighlightedOptionIndex] = createSignal(-1);
 
+    const [dropdownStyle, setDropdownStyle] = createSignal<Record<string, string>>({});
+
     const [error, setError] = createSignal('');
     const [saving, setSaving] = createSignal(false);
+
+    // Position against viewport so scrolling postings list can't clip the dropdown
+    const placeDropdown = (input: HTMLInputElement) => {
+        const r = input.getBoundingClientRect();
+        const below = window.innerHeight - r.bottom - 12;
+        const above = r.top - 12;
+        const up = below < 150 && above > below;
+        setDropdownStyle({
+            position: 'fixed',
+            left: `${r.left}px`,
+            width: `${r.width}px`,
+            right: 'auto',
+            top: up ? 'auto' : `${r.bottom}px`,
+            bottom: up ? `${window.innerHeight - r.top + 4}px` : 'auto',
+            'max-height': `${Math.min(250, up ? above : below)}px`,
+        })
+    }
 
     // Populate from existing transaction when editing
     createEffect(() => {
@@ -272,7 +291,7 @@ export default function TransactionFormPage() {
                     </span>
                 </div>
 
-                <div class="posting-row-wrapper">
+                <div class="posting-row-wrapper" onScroll={() => setActiveAutocompleteRow(null)}>
                     <For each={postings()}>
                         {(posting, i) => (
                             <div class="posting-row">
@@ -283,11 +302,12 @@ export default function TransactionFormPage() {
                                         type="text"
                                         value={accountSearchTexts()[i()]}
                                         onInput={e => {
+                                            placeDropdown(e.currentTarget);
                                             const val = e.currentTarget.value;
                                             setAccountSearchTexts(prev => prev.map((t, idx) => idx === i() ? val : t));
                                             handleAccountSearch(i(), val);
                                         }}
-                                        onFocus={() => setActiveAutocompleteRow(i())}
+                                        onFocus={e => { placeDropdown(e.currentTarget); setActiveAutocompleteRow(i()); }}
                                         onKeyDown={e => {
                                             const opts = accountOptions();
                                             const hi = highlightedOptionIndex();
@@ -325,7 +345,7 @@ export default function TransactionFormPage() {
                                         placeholder="Account name…"
                                     />
                                     <Show when={activeAutocompleteRow() === i() && accountOptions().length > 0}>
-                                        <div class="autocomplete-dropdown">
+                                        <div class="autocomplete-dropdown" style={dropdownStyle()}>
                                             <For each={accountOptions()}>
                                                 {(opt, optIdx) => (
                                                     <button
