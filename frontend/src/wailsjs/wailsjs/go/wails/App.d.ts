@@ -31,15 +31,13 @@ export function GenerateDueTransactions(arg1:string):Promise<number>;
 
 export function GetAccount(arg1:number):Promise<model.Account>;
 
+export function GetAccountsByIds(arg1:Array<number>):Promise<Array<model.Account>>;
+
 export function GetBalanceSheet(arg1:string,arg2:string,arg3:number,arg4:Array<number>):Promise<service.BalanceSheetReport>;
 
 export function GetBudget(arg1:number):Promise<model.Budget>;
 
-export function GetCashFlow(arg1:string,arg2:string):Promise<model.StringDecimal>;
-
 export function GetIncomeStatement(arg1:string,arg2:string,arg3:number,arg4:Array<number>):Promise<service.IncomeStatementReport>;
-
-export function GetNetWorth(arg1:string):Promise<service.NetWorthWithTrend>;
 
 export function GetRate(arg1:string,arg2:string,arg3:string):Promise<model.ExchangeRate>;
 
@@ -47,27 +45,23 @@ export function GetSettings():Promise<Array<model.Setting>>;
 
 export function GetTemplate(arg1:number):Promise<model.RecurringTemplate>;
 
-export function GetTopSpendingCategories(arg1:string,arg2:string,arg3:number):Promise<Array<service.SpendingCategory>>;
-
 export function GetTransaction(arg1:number):Promise<model.Transaction>;
 
 export function GlobalSearch(arg1:string):Promise<service.SearchResult>;
 
-export function ListAccounts(arg1:string,arg2:string,arg3:number,arg4:number):Promise<model.PaginatedResult_github_com_crispy_2_backend_internal_model_Account_>;
+export function ListAccounts(arg1:string,arg2:string,arg3:number,arg4:number):Promise<model.PaginatedResult_github_com_crispy_backend_internal_model_Account_>;
 
 export function ListBudgets():Promise<Array<model.Budget>>;
 
-export function ListRates(arg1:string,arg2:string,arg3:number,arg4:number):Promise<model.PaginatedResult_github_com_crispy_2_backend_internal_model_ExchangeRate_>;
+export function ListRates(arg1:string,arg2:string,arg3:number,arg4:number):Promise<model.PaginatedResult_github_com_crispy_backend_internal_model_ExchangeRate_>;
 
 export function ListTemplates():Promise<Array<model.RecurringTemplate>>;
 
-export function ListTransactions(arg1:service.TransactionFilters,arg2:number,arg3:number):Promise<model.PaginatedResult_github_com_crispy_2_backend_internal_model_Transaction_>;
+export function ListTransactions(arg1:service.TransactionFilters,arg2:number,arg3:number):Promise<model.PaginatedResult_github_com_crispy_backend_internal_model_Transaction_>;
 
 export function ListWidgets():Promise<Array<model.WidgetConfig>>;
 
 export function PreviewSchedule(arg1:string,arg2:number,arg3:any,arg4:string,arg5:any,arg6:number):Promise<Array<string>>;
-
-export function SearchAccounts(arg1:string):Promise<Array<model.Account>>;
 
 export function UpdateAccount(arg1:number,arg2:any,arg3:any,arg4:string):Promise<model.Account>;
 

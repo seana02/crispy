@@ -58,6 +58,10 @@ export function GetAccount(arg1) {
   return window['go']['wails']['App']['GetAccount'](arg1);
 }
 
+export function GetAccountsByIds(arg1) {
+  return window['go']['wails']['App']['GetAccountsByIds'](arg1);
+}
+
 export function GetBalanceSheet(arg1, arg2, arg3, arg4) {
   return window['go']['wails']['App']['GetBalanceSheet'](arg1, arg2, arg3, arg4);
 }
@@ -66,16 +70,8 @@ export function GetBudget(arg1) {
   return window['go']['wails']['App']['GetBudget'](arg1);
 }
 
-export function GetCashFlow(arg1, arg2) {
-  return window['go']['wails']['App']['GetCashFlow'](arg1, arg2);
-}
-
 export function GetIncomeStatement(arg1, arg2, arg3, arg4) {
   return window['go']['wails']['App']['GetIncomeStatement'](arg1, arg2, arg3, arg4);
-}
-
-export function GetNetWorth(arg1) {
-  return window['go']['wails']['App']['GetNetWorth'](arg1);
 }
 
 export function GetRate(arg1, arg2, arg3) {
@@ -88,10 +84,6 @@ export function GetSettings() {
 
 export function GetTemplate(arg1) {
   return window['go']['wails']['App']['GetTemplate'](arg1);
-}
-
-export function GetTopSpendingCategories(arg1, arg2, arg3) {
-  return window['go']['wails']['App']['GetTopSpendingCategories'](arg1, arg2, arg3);
 }
 
 export function GetTransaction(arg1) {
@@ -128,10 +120,6 @@ export function ListWidgets() {
 
 export function PreviewSchedule(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['wails']['App']['PreviewSchedule'](arg1, arg2, arg3, arg4, arg5, arg6);
-}
-
-export function SearchAccounts(arg1) {
-  return window['go']['wails']['App']['SearchAccounts'](arg1);
 }
 
 export function UpdateAccount(arg1, arg2, arg3, arg4) {

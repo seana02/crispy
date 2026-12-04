@@ -22,6 +22,7 @@ export namespace model {
 	    created_at: string;
 	    updated_at: string;
 	    account_ids: number[];
+	    account_names: string[];
 	    tag_ids: number[];
 	}
 	export interface ExchangeRate {
@@ -33,14 +34,14 @@ export namespace model {
 	    source: string;
 	    created_at: string;
 	}
-	export interface PaginatedResult_github_com_crispy_2_backend_internal_model_Account_ {
+	export interface PaginatedResult_github_com_crispy_backend_internal_model_Account_ {
 	    items: Account[];
 	    total: number;
 	    page: number;
 	    page_size: number;
 	    total_pages: number;
 	}
-	export interface PaginatedResult_github_com_crispy_2_backend_internal_model_ExchangeRate_ {
+	export interface PaginatedResult_github_com_crispy_backend_internal_model_ExchangeRate_ {
 	    items: ExchangeRate[];
 	    total: number;
 	    page: number;
@@ -56,6 +57,7 @@ export namespace model {
 	    id: number;
 	    transaction_id: number;
 	    account_id: number;
+	    account_full_name: string;
 	    currency: string;
 	    amount: StringDecimal;
 	}
@@ -70,7 +72,7 @@ export namespace model {
 	    postings: Posting[];
 	    tags: Tag[];
 	}
-	export interface PaginatedResult_github_com_crispy_2_backend_internal_model_Transaction_ {
+	export interface PaginatedResult_github_com_crispy_backend_internal_model_Transaction_ {
 	    items: Transaction[];
 	    total: number;
 	    page: number;
@@ -82,6 +84,7 @@ export namespace model {
 	    id: number;
 	    template_id: number;
 	    account_id: number;
+	    account_full_name: string;
 	    currency: string;
 	    amount: StringDecimal;
 	}
@@ -125,7 +128,7 @@ export namespace model {
 
 export namespace service {
 	
-	export interface BalanceSheetRow {
+	export interface ReportAccountRow {
 	    account_id: number;
 	    account_name: string;
 	    balance: model.StringDecimal;
@@ -133,50 +136,30 @@ export namespace service {
 	    depth: number;
 	}
 	export interface BalanceSheetReport {
-	    asset_rows: BalanceSheetRow[];
-	    liability_rows: BalanceSheetRow[];
+	    asset_rows: ReportAccountRow[];
+	    liability_rows: ReportAccountRow[];
 	    total_assets: model.StringDecimal;
 	    total_liabilities: model.StringDecimal;
-	}
-	
-	export interface IncomeStatementRow {
-	    account_id: number;
-	    account_name: string;
-	    amount: model.StringDecimal;
-	    currency: string;
-	    depth: number;
+	    net_worth: model.StringDecimal;
 	}
 	export interface IncomeStatementReport {
-	    revenue_rows: IncomeStatementRow[];
-	    expense_rows: IncomeStatementRow[];
+	    revenue_rows: ReportAccountRow[];
+	    expense_rows: ReportAccountRow[];
 	    total_revenue: model.StringDecimal;
 	    total_expenses: model.StringDecimal;
 	    net_income: model.StringDecimal;
 	}
-	
-	export interface NetWorthWithTrend {
-	    as_of_date: string;
-	    net_worth: model.StringDecimal;
-	    comparison_date?: string;
-	    comparison_net_worth?: model.StringDecimal;
-	    trend?: model.StringDecimal;
-	    trend_percentage?: string;
-	}
 	export interface PostingInput {
 	    account_id: number;
+	    account_name?: string;
 	    currency: string;
 	    amount: string;
 	}
+	
 	export interface SearchResult {
 	    accounts: model.Account[];
 	    transactions: model.Transaction[];
 	    tags: model.Tag[];
-	}
-	export interface SpendingCategory {
-	    account_id: number;
-	    account_name: string;
-	    amount: model.StringDecimal;
-	    currency: string;
 	}
 	export interface TagInput {
 	    key: string;
@@ -187,6 +170,7 @@ export namespace service {
 	    DateFrom: string;
 	    DateTo: string;
 	    AccountID?: number;
+	    AccountPrefix: string;
 	    TagKey: string;
 	    TagValue: string;
 	    Status: string;

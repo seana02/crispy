@@ -15,6 +15,7 @@ package wails
 
 import (
 	"context"
+	"strings"
 
 	"github.com/crispy/backend/internal/model"
 	"github.com/crispy/backend/internal/service"
@@ -72,38 +73,41 @@ func (a *App) ListAccounts(nameFilter, typeFilter string, page, pageSize int) (*
 	return a.accountSvc.ListAccounts(nameFilter, typeFilter, model.Pagination{Page: page, PageSize: pageSize})
 }
 
+func (a *App) CreateAccount(name string, parentID *int64, accountType string) (*model.Account, error) {
+	if strings.Contains(name, ":") {
+		return a.accountSvc.CreateAccountByPath(name)
+	}
+	return a.accountSvc.CreateAccount(name, parentID, accountType)
+}
+
 func (a *App) GetAccount(id int64) (*model.Account, error) {
 	return a.accountSvc.GetAccount(id)
 }
 
-func (a *App) CreateAccount(name string, parentID *int64, accountType string) (*model.Account, error) {
-	return a.accountSvc.CreateAccount(name, parentID, accountType)
-}
-
-func (a *App) UpdateAccount(id int64, name *string, parentID **int64, accountType string) (*model.Account, error) {
-	return a.accountSvc.UpdateAccount(id, name, parentID, accountType)
+func (a *App) UpdateAccount(id int64, name *string, parentID *int64, accountType string) (*model.Account, error) {
+	return a.accountSvc.UpdateAccount(id, *name, parentID, accountType)
 }
 
 func (a *App) DeleteAccount(id int64) error {
 	return a.accountSvc.DeleteAccount(id)
 }
 
-func (a *App) SearchAccounts(query string) ([]model.Account, error) {
-	return a.accountSvc.SearchAccounts(query)
+func (a *App) GetAccountsByIds(ids []int64) ([]*model.Account, error) {
+	return a.accountSvc.GetAccountsByIds(ids)
 }
 
 // ── Transaction Service ──────────────────────────────────────────────────────
 
-func (a *App) ListTransactions(filters service.TransactionFilters, page, pageSize int) (*model.PaginatedResult[model.Transaction], error) {
-	return a.transactionSvc.ListTransactions(filters, model.Pagination{Page: page, PageSize: pageSize})
+func (a *App) CreateTransaction(date, description, status string, postings []service.PostingInput, tags []service.TagInput) (*model.Transaction, error) {
+	return a.transactionSvc.CreateTransaction(date, description, status, postings, tags, nil)
 }
 
 func (a *App) GetTransaction(id int64) (*model.Transaction, error) {
 	return a.transactionSvc.GetTransaction(id)
 }
 
-func (a *App) CreateTransaction(date, description, status string, postings []service.PostingInput, tags []service.TagInput) (*model.Transaction, error) {
-	return a.transactionSvc.CreateTransaction(date, description, status, postings, tags, nil)
+func (a *App) ListTransactions(filters service.TransactionFilters, page, pageSize int) (*model.PaginatedResult[model.Transaction], error) {
+	return a.transactionSvc.ListTransactions(filters, model.Pagination{Page: page, PageSize: pageSize})
 }
 
 func (a *App) UpdateTransaction(id int64, date, description, status string, postings []service.PostingInput, tags []service.TagInput) (*model.Transaction, error) {
@@ -116,16 +120,16 @@ func (a *App) DeleteTransaction(id int64) error {
 
 // ── Budget Service ───────────────────────────────────────────────────────────
 
-func (a *App) ListBudgets() ([]model.Budget, error) {
-	return a.budgetSvc.ListBudgets()
+func (a *App) CreateBudget(name, direction, period, currency, targetAmount string, accountIDs []int64, tagIDs []int64) (*model.Budget, error) {
+	return a.budgetSvc.CreateBudget(name, direction, period, currency, targetAmount, accountIDs, tagIDs)
 }
 
 func (a *App) GetBudget(id int64) (*model.Budget, error) {
 	return a.budgetSvc.GetBudget(id)
 }
 
-func (a *App) CreateBudget(name, direction, period, currency, targetAmount string, accountIDs []int64, tagIDs []int64) (*model.Budget, error) {
-	return a.budgetSvc.CreateBudget(name, direction, period, currency, targetAmount, accountIDs, tagIDs)
+func (a *App) ListBudgets() ([]model.Budget, error) {
+	return a.budgetSvc.ListBudgets()
 }
 
 func (a *App) UpdateBudget(id int64, name, direction, period, currency, targetAmount string, accountIDs []int64, tagIDs []int64) (*model.Budget, error) {
@@ -183,23 +187,11 @@ func (a *App) GenerateDueTransactions(asOfDate string) (int, error) {
 // ── Report Service ───────────────────────────────────────────────────────────
 
 func (a *App) GetBalanceSheet(dateFrom, dateTo string, depth int, tagFilters []int64) (*service.BalanceSheetReport, error) {
-	return a.reportSvc.GetBalanceSheet(dateFrom, dateTo, depth, tagFilters)
+	return a.reportSvc.GetBalanceSheet(dateTo, depth, tagFilters)
 }
 
 func (a *App) GetIncomeStatement(dateFrom, dateTo string, depth int, tagFilters []int64) (*service.IncomeStatementReport, error) {
-	return a.reportSvc.GetIncomeStatement(dateFrom, dateTo, depth, tagFilters)
-}
-
-func (a *App) GetNetWorth(asOfDate string) (*service.NetWorthWithTrend, error) {
-	return a.reportSvc.GetNetWorth(asOfDate)
-}
-
-func (a *App) GetCashFlow(dateFrom, dateTo string) (model.StringDecimal, error) {
-	return a.reportSvc.GetCashFlow(dateFrom, dateTo)
-}
-
-func (a *App) GetTopSpendingCategories(dateFrom, dateTo string, limit int) ([]service.SpendingCategory, error) {
-	return a.reportSvc.GetTopSpendingCategories(dateFrom, dateTo, limit)
+	return a.reportSvc.GetIncomeStatement(dateTo, depth, tagFilters)
 }
 
 // ── Widget Service ───────────────────────────────────────────────────────────
