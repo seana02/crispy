@@ -3,6 +3,8 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
+  flex: 1;
+  min-height: 0;
 }
 
 .report-page h1 {
@@ -134,3 +136,10 @@
 }
 
 .mono { font-family: var(--font-family-mono); }
+
+.table-row {
+  display: flex;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}

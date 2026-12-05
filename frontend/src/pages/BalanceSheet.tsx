@@ -26,10 +26,10 @@ export default function BalanceSheet() {
 
     const rows = createMemo(() => {
         const data = report();
-        if (!data) return [];
+        if (!data) return { assets: [], liabs: [] };
         const assets = (data.asset_rows ?? []).map(r => ({ ...r, row_type: 'asset' }));
         const liabs = (data.liability_rows ?? []).map(r => ({ ...r, row_type: 'liability' }));
-        return [...assets, ...liabs];
+        return { assets, liabs };
     });
 
     const columns: Column[] = [
@@ -108,7 +108,10 @@ export default function BalanceSheet() {
                             </div>
                         </div>
                         <Show when={view() === 'table'} fallback={<div class="chart-placeholder"><p>Chart view coming soon</p><p>This will display interactive charts for your balance sheet data</p></div>}>
-                            <ReportTable data={rows()} sorting={{ key: 'account_name', direction: 'asc' }} columns={columns} emptyMessage="No accounts found" />
+                            <div class="table-row">
+                                <ReportTable data={rows().assets} sorting={{ key: 'account_name', direction: 'asc' }} columns={columns} emptyMessage="No accounts found" />
+                                <ReportTable data={rows().liabs} sorting={{ key: 'account_name', direction: 'asc' }} columns={columns} emptyMessage="No accounts found" />
+                            </div>
                         </Show>
                     </>
                 )}
