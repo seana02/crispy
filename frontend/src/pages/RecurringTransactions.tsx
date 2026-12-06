@@ -15,8 +15,9 @@ export default function RecurringTransactions() {
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = createSignal(false);
     const [templateToDelete, setTemplateToDelete] = createSignal<string | null>(null);
 
-    const [templatesResource, { refetch }] = createResource(() =>
-        getRecurringTemplates({ page: page(), per_page: perPage() })
+    const [templatesResource, { refetch }] = createResource(
+        () => ({ page: page(), per_page: perPage() }),
+        getRecurringTemplates
     );
 
     const templates = createMemo(() => templatesResource()?.data ?? []);

@@ -9,15 +9,15 @@ import (
 )
 
 type createRecurringTemplateRequest struct {
-	Description  string                `json:"description"`
-	Status       string                `json:"status"`
-	ScheduleType string                `json:"schedule_type"`
-	IntervalN    int                   `json:"interval_n"`
-	DayOfMonth   *int                  `json:"day_of_month"`
-	StartDate    string                `json:"start_date"`
-	EndDate      *string               `json:"end_date"`
+	Description  string                 `json:"description"`
+	Status       string                 `json:"status"`
+	ScheduleType string                 `json:"schedule_type"`
+	IntervalN    int                    `json:"interval_n"`
+	DayOfMonth   *int                   `json:"day_of_month"`
+	StartDate    string                 `json:"start_date"`
+	EndDate      *string                `json:"end_date"`
 	Postings     []service.PostingInput `json:"postings"`
-	Tags         []service.TagInput    `json:"tags"`
+	Tags         []service.TagInput     `json:"tags"`
 }
 
 func createRecurringTemplateHandler(svc *service.RecurringService) http.HandlerFunc {
@@ -49,16 +49,16 @@ func createRecurringTemplateHandler(svc *service.RecurringService) http.HandlerF
 }
 
 type updateRecurringTemplateRequest struct {
-	Description  string                `json:"description"`
-	Status       string                `json:"status"`
-	ScheduleType string                `json:"schedule_type"`
-	IntervalN    int                   `json:"interval_n"`
-	DayOfMonth   *int                  `json:"day_of_month"`
-	StartDate    string                `json:"start_date"`
-	EndDate      *string               `json:"end_date"`
-	IsActive     bool                  `json:"is_active"`
+	Description  string                 `json:"description"`
+	Status       string                 `json:"status"`
+	ScheduleType string                 `json:"schedule_type"`
+	IntervalN    int                    `json:"interval_n"`
+	DayOfMonth   *int                   `json:"day_of_month"`
+	StartDate    string                 `json:"start_date"`
+	EndDate      *string                `json:"end_date"`
+	IsActive     bool                   `json:"is_active"`
 	Postings     []service.PostingInput `json:"postings"`
-	Tags         []service.TagInput    `json:"tags"`
+	Tags         []service.TagInput     `json:"tags"`
 }
 
 func updateRecurringTemplateHandler(svc *service.RecurringService) http.HandlerFunc {
@@ -123,18 +123,18 @@ func listRecurringTemplatesHandler(svc *service.RecurringService) http.HandlerFu
 			return
 		}
 
-		page := parseInt(r.URL.Query().Get("page"), 1)
+		page := max(parseInt(r.URL.Query().Get("page"), 1), 1)
 		perPage := parseInt(r.URL.Query().Get("per_page"), 50)
+		if perPage < 1 {
+			perPage = 50
+		}
 		total := len(templates)
-		totalPages := total / perPage
-		if total%perPage != 0 {
-			totalPages++
-		}
-		if totalPages == 0 {
-			totalPages = 1
-		}
+		totalPages := max((total+perPage-1)/perPage, 1)
+		start := min((page-1)*perPage, total)
+		end := min(start+perPage, total)
+
 		result := &model.PaginatedResult[model.RecurringTemplate]{
-			Items:      templates,
+			Items:      templates[start:end],
 			Total:      total,
 			Page:       page,
 			PageSize:   perPage,
@@ -163,12 +163,12 @@ func deleteRecurringTemplateHandler(svc *service.RecurringService) http.HandlerF
 }
 
 type previewScheduleRequest struct {
-	ScheduleType string `json:"schedule_type"`
-	IntervalN    int    `json:"interval_n"`
-	DayOfMonth   *int   `json:"day_of_month"`
-	StartDate    string `json:"start_date"`
+	ScheduleType string  `json:"schedule_type"`
+	IntervalN    int     `json:"interval_n"`
+	DayOfMonth   *int    `json:"day_of_month"`
+	StartDate    string  `json:"start_date"`
 	EndDate      *string `json:"end_date"`
-	Count        int    `json:"count"`
+	Count        int     `json:"count"`
 }
 
 func previewRecurringScheduleHandler(svc *service.RecurringService) http.HandlerFunc {

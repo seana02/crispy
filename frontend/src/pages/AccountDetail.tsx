@@ -24,7 +24,7 @@ export default function AccountDetail() {
             const acc = account();
             if (!acc) return false;
             return {
-                ppage: page(),
+                page: page(),
                 per_page: perPage(),
                 search: search() || undefined,
                 account_prefix: acc.full_name,

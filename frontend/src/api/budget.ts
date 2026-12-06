@@ -68,34 +68,24 @@ export function currentBudgetPeriod(budgetPeriod: string) {
   const now = new Date();
   const y = now.getFullYear();
   const m = now.getMonth();
-  let mStart, mEnd, dStart, dEnd;
+  let start: Date, end: Date;
   switch (budgetPeriod) {
     case "weekly": {
-      const offset = (now.getDay() + 6) % 7;
-      mStart = m;
-      dStart = now.getDate() - offset;
-      mEnd = m;
-      dEnd = now.getDate() - offset + 6;
+      const monday = now.getDate() + (now.getDay() + 6) % 7;
+      start = new Date(y, m, monday);
+      end = new Date(y, m, monday + 6);
     }
-    case "monthly":
-      mStart = m;
-      dStart = 1;
-      mEnd = m + 1;
-      dEnd = 0;
     case "yearly":
-      mStart = 0;
-      mEnd = 1;
-      mEnd = 11;
-      dEnd = 31;
+      start = new Date(y, 0, 1);
+      end = new Date(y, 11, 31);
+      break;
     default:
-      mStart = m;
-      dStart = 1;
-      mEnd = m + 1;
-      dEnd = 0;
+      start = new Date(y, m, 1);
+    end = new  Date(y, m + 1, 0);
   }
   return {
-    start: new Date(y, mStart - 1, dStart).toLocaleDateString("en-CA"),
-    end: new Date(y, mEnd - 1, dEnd).toLocaleDateString("en-CA"),
+    start: start.toLocaleDateString("en-CA"),
+    end: end.toLocaleDateString("en-CA"),
   };
 }
 

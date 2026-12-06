@@ -71,13 +71,34 @@
   }
 }
 
+.budget-lists {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  & > :first-child {
+    flex: 0 0 auto;
+    max-height: 40%;
+
+    & .budget-account-list {
+      flex: 0 1 auto;
+    }
+  }
+
+  & > :last-child {
+    flex: 1;
+  }
+}
+
 .budget-account-list-wrapper {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .budget-account-list {
-  background-color: var(--color-bg-surface);
   border-radius: var(--radius-md);
   overflow-y: auto;
   min-height: 0;
@@ -89,7 +110,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 16px;
-  border-bottom: 1px solid vara(--color-border);
+  background-color: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border);
   gap: 12px;
 
   &:last-child {
