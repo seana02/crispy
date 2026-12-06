@@ -29,7 +29,7 @@ export default function RecurringTransactionDetail() {
             const result = await previewSchedule({
                 schedule_type: t.schedule_type,
                 interval_n: t.interval_n,
-                day_of_month: t.day_of_month,
+                day_of_month: t.schedule_type === 'every_n_months' ? Number(t.start_date.slice(8, 10)) : t.day_of_month,
                 start_date: t.last_generated_date ?? t.start_date,
                 end_date: t.end_date,
                 count: UPCOMING_COUNT + (skipFirst ? 1 : 0),

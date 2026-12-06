@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/crispy/backend/internal/app"
@@ -89,9 +92,26 @@ func main() {
 		addr = ":8080"
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	srv := &http.Server{Addr: addr, Handler: httpHandler}
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.ListenAndServe() }()
 	slog.Info("starting server", "addr", addr)
-	if err := http.ListenAndServe(addr, httpHandler); err != nil {
+
+	select {
+	case err := <-serveErr:
 		slog.Error("server error", "error", err)
+		db.Close()
 		os.Exit(1)
+	case <-ctx.Done():
+	}
+
+	// Let in-flight requests finish before the deferred db.Close runs
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		slog.Error("shutdown error", "error", err)
 	}
 }

@@ -285,12 +285,16 @@ func (s *TransactionService) CreateTransaction(date, description, status string,
 
 	q := generated.New(tx)
 
+	var recurringID sql.NullInt64
+	if recurringTemplateID != nil {
+		recurringID = sql.NullInt64{Int64: *recurringTemplateID, Valid: true}
+	}
 	// Create the transaction row
 	row, err := q.CreateTransaction(ctx(), generated.CreateTransactionParams{
 		Date:                date,
 		Description:         description,
 		Status:              status,
-		RecurringTemplateID: sql.NullInt64{Int64: *recurringTemplateID, Valid: true},
+		RecurringTemplateID: recurringID,
 	})
 	if err != nil {
 		return nil, model.NewInternalError("failed to create transaction: " + err.Error())
@@ -304,6 +308,9 @@ func (s *TransactionService) CreateTransaction(date, description, status string,
 
 	// Create/link tags
 	modelTags, err := s.createTags(q, row.ID, tags)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := tx.Commit(); err != nil {
 		return nil, model.NewInternalError("failed to commit transaction: " + err.Error())

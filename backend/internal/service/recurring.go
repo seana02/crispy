@@ -301,7 +301,8 @@ func (s *RecurringService) PreviewSchedule(scheduleType string, intervalN int, d
 	}
 
 	var dates []string
-	current := start
+	dayOfMonth = anchorDay(scheduleType, start, dayOfMonth)
+	current := firstOccurrence(scheduleType, start, dayOfMonth)
 
 	for len(dates) < count {
 		if end != nil && current.After(*end) {
@@ -352,19 +353,20 @@ func (s *RecurringService) generateForTemplate(tmpl generated.RecurringTemplate,
 		end = &e
 	}
 
+	var dayOfMonth *int
+	if tmpl.DayOfMonth.Valid {
+		d := int(tmpl.DayOfMonth.Int64)
+		dayOfMonth = &d
+	}
+	dayOfMonth = anchorDay(tmpl.ScheduleType, start, dayOfMonth)
+
 	// Determine where to start generating from
 	var generateFrom time.Time
 	if tmpl.LastGeneratedDate.Valid {
 		lastGen, _ := time.Parse("2006-01-02", tmpl.LastGeneratedDate.String)
-		// Advance one step past the last generated date
-		var dayOfMonth *int
-		if tmpl.DayOfMonth.Valid {
-			d := int(tmpl.DayOfMonth.Int64)
-			dayOfMonth = &d
-		}
 		generateFrom = advanceDate(lastGen, tmpl.ScheduleType, int(tmpl.IntervalN), dayOfMonth)
 	} else {
-		generateFrom = start
+		generateFrom = firstOccurrence(tmpl.ScheduleType, start, dayOfMonth)
 	}
 
 	// Get template postings
@@ -395,7 +397,6 @@ func (s *RecurringService) generateForTemplate(tmpl generated.RecurringTemplate,
 
 	count := 0
 	current := generateFrom
-	var dayOfMonth *int
 	if tmpl.DayOfMonth.Valid {
 		d := int(tmpl.DayOfMonth.Int64)
 		dayOfMonth = &d
@@ -435,28 +436,48 @@ func (s *RecurringService) generateForTemplate(tmpl generated.RecurringTemplate,
 	return count, nil
 }
 
+// dateInMonth returns the given day of a month, clamped to the month's last day.
+// Out-of-range months roll over into the following year.
+func dateInMonth(year int, month time.Month, day int) time.Time {
+	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+	lastDay := first.AddDate(0, 1, -1).Day()
+	return time.Date(first.Year(), first.Month(), min(day, lastDay), 0, 0, 0, 0, time.UTC)
+}
+
+// anchorDay returns the day of month a schedule should aim for. every_n_months takes it
+// from the start date, so clamping in a short month doesn't stick.
+func anchorDay(scheduleType string, start time.Time, dayOfMonth *int) *int {
+	if scheduleType == model.ScheduleEveryNMonths && dayOfMonth == nil {
+		d := start.Day()
+		return &d
+	}
+	return dayOfMonth
+}
+
+// firstOccurrence returns the first date of a schedule, on or after start.
+func firstOccurrence(scheduleType string, start time.Time, dayOfMonth *int) time.Time {
+	if scheduleType != model.ScheduleMonthlyOnDay || dayOfMonth == nil {
+		return start
+	}
+	first := dateInMonth(start.Year(), start.Month(), *dayOfMonth)
+	if first.Before(start) {
+		first = dateInMonth(start.Year(), start.Month()+1, *dayOfMonth)
+	}
+	return first
+}
+
 func advanceDate(current time.Time, scheduleType string, intervalN int, dayOfMonth *int) time.Time {
 	switch scheduleType {
 	case model.ScheduleEveryNDays:
 		return current.AddDate(0, 0, intervalN)
 	case model.ScheduleEveryNWeeks:
 		return current.AddDate(0, 0, intervalN*7)
-	case model.ScheduleEveryNMonths:
-		return current.AddDate(0, intervalN, 0)
-	case model.ScheduleMonthlyOnDay:
-		next := current.AddDate(0, intervalN, 0)
+	case model.ScheduleEveryNMonths, model.ScheduleMonthlyOnDay:
+		year, month, day := current.Date()
 		if dayOfMonth != nil {
-			// Ensure the day of month is respected
-			year, month, _ := next.Date()
-			// Clamp to last day of month if needed
-			lastDay := time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
-			day := *dayOfMonth
-			if day > lastDay {
-				day = lastDay
-			}
-			next = time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+			day = *dayOfMonth
 		}
-		return next
+		return dateInMonth(year, month+time.Month(intervalN), day)
 	}
 	return current.AddDate(0, 0, 1) // fallback
 }
